@@ -28,20 +28,20 @@ object CurriculumCatalog {
             flagEmoji = "🇰🇭",
             nameEn = "Cambodia",
             nameNative = "កម្ពុជា",
-            authorityName = "MoEYS (ក្រសួងអប់រំ យុវជន និងកីឡា)",
-            examSystem = "BacII (Grade 12) & Diplôme (Grade 9)",
+            authorityName = "ក្រសួងអប់រំ យុវជន និងកីឡា (MoEYS)",
+            examSystem = "បាក់ឌុប (ថ្នាក់ទី១២) និងឌីប្លូម (ថ្នាក់ទី៩)",
             defaultLanguageCode = "km",
-            pedagogicalStyle = "Follow Cambodia MoEYS textbook conventions, SI metric units, formal Khmer mathematical terminology, and BacII exam step-by-step scoring structure.",
+            pedagogicalStyle = "ប្រើប្រាស់រូបមន្ត និមិត្តសញ្ញា និងវិធីសាស្ត្រដោះស្រាយតាមសៀវភៅសិក្សាគោលរបស់ក្រសួងអប់រំ យុវជន និងកីឡា (MoEYS) ជាភាសាខ្មែរ ប្រព័ន្ធខ្នាតអន្តរជាតិ (SI) និងលំដាប់ជំហានដាក់ពិន្ទុបាក់ឌុប។",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "គណិតវិទ្យា", 1, "125 pts • Core BacII Science & Social", listOf("Complex Numbers", "Limits & Derivatives", "Integrals", "Conic Sections", "Probability")),
-                SubjectPriority(SubjectCategory.LITERATURE, "អក្សរសាស្ត្រខ្មែរ", 2, "125 pts Social / 75 pts Science", listOf("Khmer Literature Analysis", "Essay Writing (តែងសេចក្តី)", "Grammar & Poetry")),
-                SubjectPriority(SubjectCategory.PHYSICS, "រូបវិទ្យា", 3, "75 pts • High STEM Priority", listOf("Thermodynamics", "Electromagnetism", "AC Circuits", "Waves & Optics")),
-                SubjectPriority(SubjectCategory.CHEMISTRY, "គីមីវិទ្យា", 4, "75 pts • High STEM Priority", listOf("Reaction Kinetics", "Acids & Bases", "Organic Chemistry", "Stoichiometry")),
-                SubjectPriority(SubjectCategory.BIOLOGY, "ជីវវិទ្យា", 5, "75 pts • Science Track", listOf("Genetics & DNA", "Plant & Human Physiology", "Ecology")),
-                SubjectPriority(SubjectCategory.HISTORY_CIVICS, "ប្រវត្តិវិទ្យា និងសីលធម៌", 6, "75 pts • Social Track", listOf("Cambodian History", "World History", "Civics & Geography")),
-                SubjectPriority(SubjectCategory.FOREIGN_LANGUAGES, "ភាសាបរទេស", 7, "50 pts • English / French", listOf("Reading Comprehension", "Grammar & Composition")),
-                SubjectPriority(SubjectCategory.COMPUTER_SCIENCE, "ព័ត៌មានវិទ្យា", 8, "ICT & STEM Enrichment", listOf("Algorithms", "Programming Basics", "Data")),
-                SubjectPriority(SubjectCategory.ECONOMICS, "សេដ្ឋកិច្ច", 9, "Earth & Social Studies", listOf("Microeconomics", "Accounting Basics"))
+                SubjectPriority(SubjectCategory.MATHEMATICS, "គណិតវិទ្យា", 1, "១២៥ ពិន្ទុ • មុខវិជ្ជាគោលវិទ្យាសាស្ត្រ និងសង្គម", listOf("ចំនួនកុំផ្លិច", "លីមីត និងដេរីវេ", "អាំងតេក្រាល", "សមីការឌីផេរ៉ង់ស្យែល", "កោណិច និងប្រូបាប៊ីលីតេ")),
+                SubjectPriority(SubjectCategory.LITERATURE, "អក្សរសាស្ត្រខ្មែរ", 2, "១២៥ ពិន្ទុ សង្គម / ៧៥ ពិន្ទុ វិទ្យាសាស្ត្រ", listOf("វិភាគអក្សរសិល្ប៍ខ្មែរ", "តែងសេចក្តី (ពន្យល់-ពិភាក្សា-ប្រៀបធៀប)", "វេយ្យាករណ៍ និងកំណាព្យ")),
+                SubjectPriority(SubjectCategory.PHYSICS, "រូបវិទ្យា", 3, "៧៥ ពិន្ទុ • អាទិភាពខ្ពស់ផ្នែកវិទ្យាសាស្ត្រ", listOf("ទែម៉ូឌីណាមិក", "អេឡិចត្រូម៉ាញេទិច", "ចរន្តឆ្លាស់", "រលក និងអុបទិក")),
+                SubjectPriority(SubjectCategory.CHEMISTRY, "គីមីវិទ្យា", 4, "៧៥ ពិន្ទុ • អាទិភាពខ្ពស់ផ្នែកវិទ្យាសាស្ត្រ", listOf("ស៊ីនេទិចគីមី", "អាស៊ីត-បាស និង pH", "គីមីសរីរាង្គ", "ស្តូស្យូមេទ្រី")),
+                SubjectPriority(SubjectCategory.BIOLOGY, "ជីវវិទ្យា", 5, "៧៥ ពិន្ទុ • ថ្នាក់វិទ្យាសាស្ត្រ", listOf("សេនេទិច និង ADN", "សរីរវិទ្យារុក្ខជាតិ និងមនុស្ស", "អេកូឡូស៊ី")),
+                SubjectPriority(SubjectCategory.HISTORY_CIVICS, "ប្រវត្តិវិទ្យា និងសីលធម៌-ពលរដ្ឋ", 6, "៧៥ ពិន្ទុ • ថ្នាក់វិទ្យាសាស្ត្រសង្គម", listOf("ប្រវត្តិសាស្ត្រខ្មែរ", "ប្រវត្តិសាស្ត្រពិភពលោក", "សីលធម៌-ពលរដ្ឋ និងភូមិវិទ្យា")),
+                SubjectPriority(SubjectCategory.FOREIGN_LANGUAGES, "ភាសាបរទេស", 7, "៥០ ពិន្ទុ • អង់គ្លេស / បារាំង", listOf("ការអានយល់ន័យ", "វេយ្យាករណ៍ និងសំណេរ")),
+                SubjectPriority(SubjectCategory.COMPUTER_SCIENCE, "ព័ត៌មានវិទ្យា", 8, "បច្ចេកវិទ្យា និងអាល់ហ្គោរីត", listOf("អាល់ហ្គោរីត", "មូលដ្ឋានសរសេរកម្មវិធី", "ទិន្នន័យ")),
+                SubjectPriority(SubjectCategory.ECONOMICS, "សេដ្ឋកិច្ច និងផែនដីវិទ្យា", 9, "វិទ្យាសាស្ត្រសង្គម និងផែនដី", listOf("មីក្រូសេដ្ឋកិច្ច", "គណនេយ្យមូលដ្ឋាន", "ផែនដី និងបរិស្ថាន"))
             )
         ),
         CountryCurriculum(

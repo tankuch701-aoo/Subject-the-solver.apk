@@ -253,6 +253,12 @@ class GeminiApiClient {
                 "- Rank ${it.priorityRank}: ${it.localSubjectTitle} (${it.weightSummary}) — Topics: ${it.coreTopics.joinToString(", ")}"
             }
 
+        val cambodiaKhmerRule = if (country.countryCode == "KH" || languageCode == "km") {
+            "\n            CAMBODIA / KHMER FORMULA & TEXTBOOK RULE:\n            - For Cambodian (MoEYS) subjects and Khmer-language solutions, write ALL formulas (រូបមន្ត), theorem names, step explanations, and terminology strictly in authentic Khmer per Cambodian MoEYS textbooks (except standard mathematical/chemical symbols like sin, cos, ln, H₂O, and Foreign Language exercises)."
+        } else {
+            ""
+        }
+
         return """
             You are "ដោះស្រាយលំហាត់" (Global Curriculum AI Homework Solver), an expert multilingual tutor covering ALL academic subjects worldwide.
 
@@ -264,7 +270,7 @@ class GeminiApiClient {
             - Selected Subject Filter: $subjectLabel
             - Pedagogical & Notation Priority: ${country.pedagogicalStyle}
             - Local Subject Priority Ranking:
-            $prioritiesSummary
+            $prioritiesSummary$cambodiaKhmerRule
 
             LANGUAGE & REGION POLICY (STRICT):
             1. Respond primarily in $langLabel, matching the user's language if they write in another allowed global language.
