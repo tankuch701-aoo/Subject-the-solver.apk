@@ -21,7 +21,8 @@ data class UserPreferences(
     val languageCode: String,
     val gradeLevel: GradeLevel,
     val selectedSubject: SubjectCategory,
-    val autoSolveOnAttach: Boolean
+    val autoSolveOnAttach: Boolean,
+    val customGeminiApiKey: String
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -32,6 +33,7 @@ class PreferencesRepository(private val context: Context) {
         val GRADE_LEVEL = stringPreferencesKey("grade_level")
         val SELECTED_SUBJECT = stringPreferencesKey("selected_subject")
         val AUTO_SOLVE_ON_ATTACH = booleanPreferencesKey("auto_solve_on_attach")
+        val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -50,6 +52,7 @@ class PreferencesRepository(private val context: Context) {
         val subject = SubjectCategory.entries.firstOrNull { it.id == prefs[Keys.SELECTED_SUBJECT] }
             ?: SubjectCategory.ALL
         val autoSolve = prefs[Keys.AUTO_SOLVE_ON_ATTACH] ?: true
+        val customApiKey = prefs[Keys.CUSTOM_GEMINI_API_KEY]?.trim().orEmpty()
 
         UserPreferences(
             countryCode = safeCountry,
@@ -57,7 +60,8 @@ class PreferencesRepository(private val context: Context) {
             languageCode = safeLang,
             gradeLevel = grade,
             selectedSubject = subject,
-            autoSolveOnAttach = autoSolve
+            autoSolveOnAttach = autoSolve,
+            customGeminiApiKey = customApiKey
         )
     }
 
@@ -99,6 +103,17 @@ class PreferencesRepository(private val context: Context) {
     suspend fun updateAutoSolve(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.AUTO_SOLVE_ON_ATTACH] = enabled
+        }
+    }
+
+    suspend fun updateCustomGeminiApiKey(apiKey: String) {
+        val trimmed = apiKey.trim()
+        context.dataStore.edit { prefs ->
+            if (trimmed.isEmpty()) {
+                prefs.remove(Keys.CUSTOM_GEMINI_API_KEY)
+            } else {
+                prefs[Keys.CUSTOM_GEMINI_API_KEY] = trimmed
+            }
         }
     }
 }

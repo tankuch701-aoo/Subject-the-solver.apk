@@ -93,6 +93,8 @@ import com.example.ui.components.AssistantMessageBubble
 import com.example.ui.components.CountryCurriculumSheet
 import com.example.ui.components.HistorySheet
 import com.example.ui.components.PlusAttachmentSheet
+import androidx.compose.material.icons.rounded.Settings
+import com.example.ui.components.SettingsSheet
 import com.example.ui.components.ThailandBlockedNoticeCard
 import com.example.ui.components.UserMessageBubble
 import kotlinx.coroutines.launch
@@ -123,7 +125,11 @@ fun SolverScreen(
     onAnalyzeCurriculumWithAi: () -> Unit,
     onThailandBlockedNotice: () -> Unit,
     onDismissThailandNotice: () -> Unit,
-    onDismissError: () -> Unit
+    onDismissError: () -> Unit,
+    onSaveApiKey: (String) -> Unit,
+    onClearApiKey: () -> Unit,
+    onVerifyApiKey: (String) -> Unit,
+    onCheckGetKeyLink: () -> Unit
 ) {
     val strings = uiState.strings
     val listState = rememberLazyListState()
@@ -135,6 +141,7 @@ fun SolverScreen(
     var showCountrySheet by remember { mutableStateOf(false) }
     var countrySheetInitialTab by remember { mutableIntStateOf(0) }
     var showHistorySheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(messages.size, uiState.streamingText) {
@@ -217,6 +224,17 @@ fun SolverScreen(
                             contentDescription = strings.historyTitle
                         )
                     }
+                    IconButton(
+                        onClick = { showSettingsSheet = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = strings.settingsTitle
+                        )
+                    }
                     if (messages.isNotEmpty()) {
                         IconButton(
                             onClick = onNewChat,
@@ -274,6 +292,7 @@ fun SolverScreen(
 
                 AnimatedVisibility(visible = uiState.isApiKeyMissing && uiState.errorNotice == null) {
                     Surface(
+                        onClick = { showSettingsSheet = true },
                         color = MaterialTheme.colorScheme.tertiaryContainer,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -427,6 +446,23 @@ fun SolverScreen(
             onDeleteSession = onDeleteSession,
             onNewChat = onNewChat,
             onDismiss = { showHistorySheet = false }
+        )
+    }
+
+    if (showSettingsSheet) {
+        SettingsSheet(
+            strings = strings,
+            savedCustomApiKey = uiState.customGeminiApiKey,
+            activeKeySource = uiState.activeKeySource,
+            keyCheckResult = uiState.keyCheckResult,
+            isCheckingKey = uiState.isCheckingKey,
+            linkCheckResult = uiState.linkCheckResult,
+            isCheckingLink = uiState.isCheckingLink,
+            onSaveApiKey = onSaveApiKey,
+            onClearApiKey = onClearApiKey,
+            onVerifyCurrentKey = onVerifyApiKey,
+            onCheckAndGetKeyLink = onCheckGetKeyLink,
+            onDismiss = { showSettingsSheet = false }
         )
     }
 

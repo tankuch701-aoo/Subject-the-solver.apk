@@ -5,7 +5,10 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.ai.ApiKeyCheckResult
+import com.example.data.ai.ApiKeySource
 import com.example.data.ai.GeminiApiClient
+import com.example.data.ai.GetKeyLinkCheckResult
 import com.example.data.ai.MissingGeminiApiKeyException
 import com.example.data.curriculum.AppStrings
 import com.example.data.curriculum.CountryCurriculum
@@ -53,7 +56,13 @@ data class SolverUiState(
     val isApiKeyMissing: Boolean = false,
     val thailandBlockedNotice: Boolean = false,
     val curriculumDeepDiveText: String? = null,
-    val isLoadingCurriculumDeepDive: Boolean = false
+    val isLoadingCurriculumDeepDive: Boolean = false,
+    val customGeminiApiKey: String = "",
+    val activeKeySource: ApiKeySource = ApiKeySource.NONE,
+    val keyCheckResult: ApiKeyCheckResult? = null,
+    val isCheckingKey: Boolean = false,
+    val linkCheckResult: GetKeyLinkCheckResult? = null,
+    val isCheckingLink: Boolean = false
 )
 
 class SolverViewModel(application: Application) : AndroidViewModel(application) {
@@ -99,9 +108,55 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         selectedSubject = prefs.selectedSubject,
                         autoSolveOnAttach = prefs.autoSolveOnAttach,
                         strings = AppStrings.forLanguage(prefs.languageCode),
-                        sortedSubjects = CurriculumCatalog.sortedSubjectsForCountry(country)
+                        sortedSubjects = CurriculumCatalog.sortedSubjectsForCountry(country),
+                        customGeminiApiKey = prefs.customGeminiApiKey,
+                        activeKeySource = geminiClient.resolveKeySource(prefs.customGeminiApiKey),
+                        isApiKeyMissing = !geminiClient.hasValidApiKey(prefs.customGeminiApiKey)
                     )
                 }
+            }
+        }
+    }
+
+    fun saveApiKey(rawKey: String) {
+        val trimmed = rawKey.trim()
+        viewModelScope.launch {
+            prefsRepo.updateCustomGeminiApiKey(trimmed)
+            verifyApiKey(trimmed)
+        }
+    }
+
+    fun clearApiKey() {
+        viewModelScope.launch {
+            prefsRepo.updateCustomGeminiApiKey("")
+            _uiState.update { it.copy(keyCheckResult = null) }
+        }
+    }
+
+    fun verifyApiKey(candidateKey: String) {
+        val effectiveCandidate = candidateKey.trim().ifEmpty { _uiState.value.customGeminiApiKey }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCheckingKey = true) }
+            val result = geminiClient.verifyApiKey(effectiveCandidate)
+            _uiState.update {
+                it.copy(
+                    isCheckingKey = false,
+                    keyCheckResult = result,
+                    isApiKeyMissing = !geminiClient.hasValidApiKey(effectiveCandidate)
+                )
+            }
+        }
+    }
+
+    fun checkAndPrepareGetKeyLink() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCheckingLink = true) }
+            val res = geminiClient.checkGetKeyLink()
+            _uiState.update {
+                it.copy(
+                    isCheckingLink = false,
+                    linkCheckResult = res
+                )
             }
         }
     }
@@ -320,6 +375,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 var finalText = ""
                 withTimeout(65_000L) {
                     geminiClient.streamSolveProblem(
+                        customApiKey = state.customGeminiApiKey,
                         history = history,
                         userText = effectivePrompt,
                         attachmentPath = attachment?.localPath,
@@ -388,6 +444,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val result = withTimeout(45_000L) {
                     geminiClient.fetchCountryCurriculumAnalysis(
+                        customApiKey = state.customGeminiApiKey,
                         country = state.country,
                         customCountryName = state.customCountryName,
                         gradeLevel = state.gradeLevel,

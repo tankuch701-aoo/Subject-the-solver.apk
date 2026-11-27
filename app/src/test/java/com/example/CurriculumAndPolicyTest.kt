@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.curriculum.AppStrings
 import com.example.data.curriculum.CurriculumCatalog
+import com.example.data.curriculum.KhmerOutputSanitizer
 import com.example.data.curriculum.RegionPolicy
 import com.example.data.curriculum.SubjectCategory
 import org.junit.Assert.assertEquals
@@ -59,5 +60,21 @@ class CurriculumAndPolicyTest {
         assertEquals("ដោះស្រាយលំហាត់", AppStrings.forLanguage("km").appTitle)
         assertEquals("ដោះស្រាយលំហាត់", AppStrings.forLanguage("en").appTitle)
         assertTrue(AppStrings.forLanguage("fr").takePhoto.contains("photo", ignoreCase = true))
+    }
+
+    @Test
+    fun khmerSanitizerRemovesDisallowedSigns() {
+        val raw = """
+            ### **រូបមន្តគណិតវិទ្យា**
+            * ចម្លើយ៖ \frac{a}{b} និង 2 * 3 = 6 {តម្លៃ}
+        """.trimIndent()
+        val cleaned = KhmerOutputSanitizer.sanitizeIfKhmer(raw, "KH", "km")
+        assertFalse(KhmerOutputSanitizer.containsDisallowedSigns(cleaned))
+        assertFalse(cleaned.contains('*'))
+        assertFalse(cleaned.contains('#'))
+        assertFalse(cleaned.contains('{'))
+        assertFalse(cleaned.contains('}'))
+        assertTrue(cleaned.contains("2 × 3"))
+        assertTrue(cleaned.contains("(a)/(b)"))
     }
 }

@@ -124,7 +124,11 @@ class MainActivity : ComponentActivity() {
                     onAnalyzeCurriculumWithAi = viewModel::loadCurriculumDeepDive,
                     onThailandBlockedNotice = viewModel::triggerThailandBlockedNotice,
                     onDismissThailandNotice = viewModel::dismissThailandBlockedNotice,
-                    onDismissError = viewModel::dismissError
+                    onDismissError = viewModel::dismissError,
+                    onSaveApiKey = viewModel::saveApiKey,
+                    onClearApiKey = viewModel::clearApiKey,
+                    onVerifyApiKey = viewModel::verifyApiKey,
+                    onCheckGetKeyLink = viewModel::checkAndPrepareGetKeyLink
                 )
             }
         }

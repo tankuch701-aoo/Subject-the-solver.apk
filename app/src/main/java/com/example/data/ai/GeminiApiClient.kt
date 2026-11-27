@@ -6,7 +6,7 @@ import com.example.BuildConfig
 import com.example.data.curriculum.CountryCurriculum
 import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.curriculum.GradeLevel
-import com.example.data.curriculum.RegionPolicy
+import com.example.data.curriculum.KhmerOutputSanitizer
 import com.example.data.curriculum.SubjectCategory
 import com.example.data.local.ChatMessageEntity
 import kotlinx.coroutines.CancellationException
@@ -27,10 +27,28 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 class MissingGeminiApiKeyException : IllegalStateException(
-    "GEMINI_API_KEY is not configured. Please add your Gemini API key in the Secrets panel in AI Studio."
+    "GEMINI_API_KEY is not configured. Open Settings to paste your key or set GEMINI_API_KEY in the AI Studio Secrets panel."
 )
 
 class GeminiApiException(val code: Int, message: String) : Exception(message)
+
+enum class ApiKeySource {
+    IN_APP_CUSTOM,
+    AI_STUDIO_SECRET,
+    NONE
+}
+
+data class ApiKeyCheckResult(
+    val isValid: Boolean,
+    val message: String,
+    val source: ApiKeySource
+)
+
+data class GetKeyLinkCheckResult(
+    val url: String,
+    val isReachable: Boolean,
+    val statusNote: String
+)
 
 class GeminiApiClient {
 
@@ -45,12 +63,109 @@ class GeminiApiClient {
     private val primaryModel = "gemini-3.5-flash"
     private val fallbackModel = "gemini-2.5-flash"
 
-    fun hasValidApiKey(): Boolean {
-        val key = BuildConfig.GEMINI_API_KEY.trim()
-        return key.isNotEmpty() && key != "MY_GEMINI_API_KEY"
+    companion object {
+        private const val TAG = "GeminiApiClient"
+        const val GET_API_KEY_URL = "https://aistudio.google.com/app/apikey"
+    }
+
+    fun resolveEffectiveApiKey(customApiKey: String): String {
+        val custom = customApiKey.trim()
+        if (custom.isNotEmpty() && custom != "MY_GEMINI_API_KEY") {
+            return custom
+        }
+        val secretKey = BuildConfig.GEMINI_API_KEY.trim()
+        if (secretKey.isNotEmpty() && secretKey != "MY_GEMINI_API_KEY") {
+            return secretKey
+        }
+        return ""
+    }
+
+    fun resolveKeySource(customApiKey: String): ApiKeySource {
+        val custom = customApiKey.trim()
+        if (custom.isNotEmpty() && custom != "MY_GEMINI_API_KEY") {
+            return ApiKeySource.IN_APP_CUSTOM
+        }
+        val secretKey = BuildConfig.GEMINI_API_KEY.trim()
+        if (secretKey.isNotEmpty() && secretKey != "MY_GEMINI_API_KEY") {
+            return ApiKeySource.AI_STUDIO_SECRET
+        }
+        return ApiKeySource.NONE
+    }
+
+    fun hasValidApiKey(customApiKey: String = ""): Boolean =
+        resolveEffectiveApiKey(customApiKey).isNotEmpty()
+
+    suspend fun verifyApiKey(customApiKey: String): ApiKeyCheckResult = withContext(Dispatchers.IO) {
+        val source = resolveKeySource(customApiKey)
+        val key = resolveEffectiveApiKey(customApiKey)
+        if (key.isEmpty()) {
+            return@withContext ApiKeyCheckResult(
+                isValid = false,
+                message = "No API key found in Settings or AI Studio Secrets.",
+                source = ApiKeySource.NONE
+            )
+        }
+
+        try {
+            val request = Request.Builder()
+                .url("https://generativelanguage.googleapis.com/v1beta/models")
+                .addHeader("x-goog-api-key", key)
+                .get()
+                .build()
+            client.newCall(request).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    ApiKeyCheckResult(
+                        isValid = true,
+                        message = "Gemini API key verified and connected.",
+                        source = source
+                    )
+                } else {
+                    val errBody = resp.body?.string().orEmpty()
+                    ApiKeyCheckResult(
+                        isValid = false,
+                        message = parseApiErrorMessage(errBody, resp.code),
+                        source = source
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ApiKeyCheckResult(
+                isValid = false,
+                message = e.localizedMessage ?: "Network check failed.",
+                source = source
+            )
+        }
+    }
+
+    suspend fun checkGetKeyLink(): GetKeyLinkCheckResult = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url(GET_API_KEY_URL)
+                .head()
+                .build()
+            client.newCall(request).execute().use { resp ->
+                val ok = resp.code in 200..399
+                GetKeyLinkCheckResult(
+                    url = GET_API_KEY_URL,
+                    isReachable = ok,
+                    statusNote = if (ok) "Link verified (HTTP ${resp.code})" else "Link responded HTTP ${resp.code}"
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            GetKeyLinkCheckResult(
+                url = GET_API_KEY_URL,
+                isReachable = false,
+                statusNote = e.localizedMessage ?: "Unable to check link right now"
+            )
+        }
     }
 
     fun streamSolveProblem(
+        customApiKey: String,
         history: List<ChatMessageEntity>,
         userText: String,
         attachmentPath: String?,
@@ -62,18 +177,9 @@ class GeminiApiClient {
         gradeLevel: GradeLevel,
         selectedSubject: SubjectCategory
     ): Flow<String> = flow {
-        if (!hasValidApiKey()) {
+        val effectiveKey = resolveEffectiveApiKey(customApiKey)
+        if (effectiveKey.isEmpty()) {
             throw MissingGeminiApiKeyException()
-        }
-
-        if (RegionPolicy.isDisallowedQueryOrCode(userText) &&
-            (userText.contains("thailand", ignoreCase = true) ||
-                userText.contains("thai", ignoreCase = true) ||
-                userText.contains("ថៃ") ||
-                userText.contains("ประเทศไทย") ||
-                userText.contains("ภาษาไทย"))
-        ) {
-            // Still enforce policy cleanly at prompt level too, or let system instruction handle mixed queries
         }
 
         val systemInstruction = buildSolverSystemInstruction(
@@ -93,7 +199,7 @@ class GeminiApiClient {
             attachmentName = attachmentName
         )
 
-        val response = executeStreamWithFallback(requestPayload)
+        val response = executeStreamWithFallback(effectiveKey, requestPayload)
         response.use { res ->
             val body = res.body ?: throw GeminiApiException(res.code, "Empty response body from Gemini API.")
             val reader = body.byteStream().bufferedReader(Charsets.UTF_8)
@@ -108,7 +214,12 @@ class GeminiApiClient {
                     val chunkText = extractTextFromCandidateJson(jsonStr)
                     if (chunkText.isNotEmpty()) {
                         accumulated.append(chunkText)
-                        emit(accumulated.toString())
+                        val sanitized = KhmerOutputSanitizer.sanitizeIfKhmer(
+                            text = accumulated.toString(),
+                            countryCode = country.countryCode,
+                            languageCode = languageCode
+                        )
+                        emit(sanitized)
                     }
                 }
             }
@@ -120,27 +231,32 @@ class GeminiApiClient {
     }.flowOn(Dispatchers.IO)
 
     suspend fun fetchCountryCurriculumAnalysis(
+        customApiKey: String,
         country: CountryCurriculum,
         customCountryName: String?,
         gradeLevel: GradeLevel,
         languageCode: String
     ): String = withContext(Dispatchers.IO) {
-        if (!hasValidApiKey()) {
+        val effectiveKey = resolveEffectiveApiKey(customApiKey)
+        if (effectiveKey.isEmpty()) {
             throw MissingGeminiApiKeyException()
         }
 
         val countryLabel = customCountryName?.takeIf { it.isNotBlank() } ?: country.nameEn
         val languageName = CurriculumCatalog.findLanguageByCode(languageCode)?.englishName ?: "English"
+        val khmerNoSignRule = if (country.countryCode == "KH" || languageCode == "km") {
+            "IMPORTANT: Do NOT use '*', '#', '{', or '}' anywhere in your response."
+        } else ""
 
         val prompt = """
             Provide a concise, practical curriculum priority guide for students in $countryLabel at the ${gradeLevel.name.lowercase().replace('_', ' ')} level.
-            Respond in $languageName.
+            Respond in $languageName. $khmerNoSignRule
             Include:
             1. Official curriculum authority & key national exams.
             2. Top prioritized subjects and why they carry higher weight or importance locally.
             3. Preferred local problem-solving conventions (units, notation, essay/proof formatting).
             4. Key high-yield exam topics students should focus on first.
-            Keep it clear, structured with bullet points, and accurate.
+            Keep it clear, structured, and accurate.
         """.trimIndent()
 
         val bodyJson = JSONObject().apply {
@@ -155,14 +271,15 @@ class GeminiApiClient {
         }.toString()
 
         try {
-            executeUnaryWithFallback(bodyJson)
+            val raw = executeUnaryWithFallback(effectiveKey, bodyJson)
+            KhmerOutputSanitizer.sanitizeIfKhmer(raw, country.countryCode, languageCode)
         } catch (e: CancellationException) {
             throw e
         }
     }
 
-    private fun executeStreamWithFallback(payloadJson: String): okhttp3.Response {
-        val primaryResp = callStreamEndpoint(primaryModel, payloadJson)
+    private fun executeStreamWithFallback(apiKey: String, payloadJson: String): okhttp3.Response {
+        val primaryResp = callStreamEndpoint(apiKey, primaryModel, payloadJson)
         if (primaryResp.isSuccessful) return primaryResp
 
         val code = primaryResp.code
@@ -171,7 +288,7 @@ class GeminiApiClient {
 
         if (code == 404 || (code == 400 && errBody.contains("not found", ignoreCase = true))) {
             Log.w(TAG, "Primary model $primaryModel unavailable ($code), falling back to $fallbackModel")
-            val fallbackResp = callStreamEndpoint(fallbackModel, payloadJson)
+            val fallbackResp = callStreamEndpoint(apiKey, fallbackModel, payloadJson)
             if (fallbackResp.isSuccessful) return fallbackResp
             val fbCode = fallbackResp.code
             val fbErr = parseApiErrorMessage(fallbackResp.body?.string().orEmpty(), fbCode)
@@ -182,8 +299,8 @@ class GeminiApiClient {
         throw GeminiApiException(code, parseApiErrorMessage(errBody, code))
     }
 
-    private fun executeUnaryWithFallback(payloadJson: String): String {
-        val primaryResp = callUnaryEndpoint(primaryModel, payloadJson)
+    private fun executeUnaryWithFallback(apiKey: String, payloadJson: String): String {
+        val primaryResp = callUnaryEndpoint(apiKey, primaryModel, payloadJson)
         if (primaryResp.isSuccessful) {
             val raw = primaryResp.body?.string().orEmpty()
             primaryResp.close()
@@ -194,7 +311,7 @@ class GeminiApiClient {
         primaryResp.close()
 
         if (code == 404 || (code == 400 && errBody.contains("not found", ignoreCase = true))) {
-            val fallbackResp = callUnaryEndpoint(fallbackModel, payloadJson)
+            val fallbackResp = callUnaryEndpoint(apiKey, fallbackModel, payloadJson)
             if (fallbackResp.isSuccessful) {
                 val raw = fallbackResp.body?.string().orEmpty()
                 fallbackResp.close()
@@ -209,22 +326,22 @@ class GeminiApiClient {
         throw GeminiApiException(code, parseApiErrorMessage(errBody, code))
     }
 
-    private fun callStreamEndpoint(model: String, payloadJson: String): okhttp3.Response {
+    private fun callStreamEndpoint(apiKey: String, model: String, payloadJson: String): okhttp3.Response {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse"
         val request = Request.Builder()
             .url(url)
-            .addHeader("x-goog-api-key", BuildConfig.GEMINI_API_KEY.trim())
+            .addHeader("x-goog-api-key", apiKey)
             .addHeader("Content-Type", "application/json")
             .post(payloadJson.toRequestBody(jsonMediaType))
             .build()
         return client.newCall(request).execute()
     }
 
-    private fun callUnaryEndpoint(model: String, payloadJson: String): okhttp3.Response {
+    private fun callUnaryEndpoint(apiKey: String, model: String, payloadJson: String): okhttp3.Response {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val request = Request.Builder()
             .url(url)
-            .addHeader("x-goog-api-key", BuildConfig.GEMINI_API_KEY.trim())
+            .addHeader("x-goog-api-key", apiKey)
             .addHeader("Content-Type", "application/json")
             .post(payloadJson.toRequestBody(jsonMediaType))
             .build()
@@ -254,7 +371,11 @@ class GeminiApiClient {
             }
 
         val cambodiaKhmerRule = if (country.countryCode == "KH" || languageCode == "km") {
-            "\n            CAMBODIA / KHMER FORMULA & TEXTBOOK RULE:\n            - For Cambodian (MoEYS) subjects and Khmer-language solutions, write ALL formulas (រូបមន្ត), theorem names, step explanations, and terminology strictly in authentic Khmer per Cambodian MoEYS textbooks (except standard mathematical/chemical symbols like sin, cos, ln, H₂O, and Foreign Language exercises)."
+            """
+            CAMBODIA / KHMER FORMULA & FORMATTING RULE (STRICT):
+            - For Cambodian (MoEYS) subjects and Khmer-language solutions, write ALL formulas (រូបមន្ត), theorem names, step explanations, and terminology strictly in authentic Khmer per Cambodian MoEYS textbooks (except standard mathematical/chemical symbols like sin, cos, ln, H₂O, and Foreign Language exercises).
+            - NEVER output the characters '*', '#', '{', or '}' anywhere in your Khmer response or formulas. Do NOT use Markdown asterisks (**), hash headings (#), or LaTeX curly braces ({ }). Use Unicode superscripts/subscripts (x², x³, H₂O), '×' for multiplication, '÷' or '/' for division, clean parentheses (), and clean Khmer numerals (១., ២., ៣.) or '•' for lists.
+            """.trimIndent()
         } else {
             ""
         }
@@ -270,7 +391,8 @@ class GeminiApiClient {
             - Selected Subject Filter: $subjectLabel
             - Pedagogical & Notation Priority: ${country.pedagogicalStyle}
             - Local Subject Priority Ranking:
-            $prioritiesSummary$cambodiaKhmerRule
+            $prioritiesSummary
+            $cambodiaKhmerRule
 
             LANGUAGE & REGION POLICY (STRICT):
             1. Respond primarily in $langLabel, matching the user's language if they write in another allowed global language.
@@ -301,7 +423,6 @@ class GeminiApiClient {
         })
 
         val contents = JSONArray()
-        // Include recent conversation turns for follow-up context (up to last 10 messages)
         history.takeLast(10).forEach { msg ->
             if (!msg.isError && msg.text.isNotBlank()) {
                 val role = if (msg.role == "user") "user" else "model"
@@ -314,7 +435,6 @@ class GeminiApiClient {
             }
         }
 
-        // Current user message + optional attachment
         val currentParts = JSONArray()
         if (!attachmentPath.isNullOrBlank() && !attachmentMimeType.isNullOrBlank()) {
             val file = File(attachmentPath)
@@ -338,7 +458,7 @@ class GeminiApiClient {
                             currentParts.put(
                                 JSONObject().put(
                                     "text",
-                                    "Attached file (${attachmentName ?: "document"}):\n```\n$fileContent\n```"
+                                    "Attached file (${attachmentName ?: "document"}):\n$fileContent"
                                 )
                             )
                         }
@@ -399,9 +519,5 @@ class GeminiApiClient {
         } else {
             "Gemini API request failed with HTTP $code."
         }
-    }
-
-    companion object {
-        private const val TAG = "GeminiApiClient"
     }
 }
