@@ -1,0 +1,6 @@
+{
+  "name": "ដោះស្រាយលំហាត់",
+  "description": "AI-powered global homework and subject solver tailored to local country curricula (excluding Thailand) with instant chat, camera photo, and file upload solving.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,104 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.curriculum.GradeLevel
+import com.example.data.curriculum.RegionPolicy
+import com.example.data.curriculum.SubjectCategory
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "solver_prefs")
+
+data class UserPreferences(
+    val countryCode: String,
+    val customCountryName: String?,
+    val languageCode: String,
+    val gradeLevel: GradeLevel,
+    val selectedSubject: SubjectCategory,
+    val autoSolveOnAttach: Boolean
+)
+
+class PreferencesRepository(private val context: Context) {
+    private object Keys {
+        val COUNTRY_CODE = stringPreferencesKey("country_code")
+        val CUSTOM_COUNTRY_NAME = stringPreferencesKey("custom_country_name")
+        val LANGUAGE_CODE = stringPreferencesKey("language_code")
+        val GRADE_LEVEL = stringPreferencesKey("grade_level")
+        val SELECTED_SUBJECT = stringPreferencesKey("selected_subject")
+        val AUTO_SOLVE_ON_ATTACH = booleanPreferencesKey("auto_solve_on_attach")
+    }
+
+    val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
+        val rawCountry = prefs[Keys.COUNTRY_CODE] ?: RegionPolicy.resolveSafeDefaultCountryCode()
+        val safeCountry = if (RegionPolicy.isDisallowedQueryOrCode(rawCountry)) "KH" else rawCountry
+
+        val rawLang = prefs[Keys.LANGUAGE_CODE] ?: RegionPolicy.resolveSafeDefaultLanguageCode()
+        val safeLang = if (RegionPolicy.isDisallowedQueryOrCode(rawLang)) "km" else rawLang
+
+        val customCountry = prefs[Keys.CUSTOM_COUNTRY_NAME]?.takeUnless {
+            RegionPolicy.isDisallowedQueryOrCode(it)
+        }
+
+        val grade = GradeLevel.entries.firstOrNull { it.id == prefs[Keys.GRADE_LEVEL] }
+            ?: GradeLevel.UPPER_SECONDARY
+        val subject = SubjectCategory.entries.firstOrNull { it.id == prefs[Keys.SELECTED_SUBJECT] }
+            ?: SubjectCategory.ALL
+        val autoSolve = prefs[Keys.AUTO_SOLVE_ON_ATTACH] ?: true
+
+        UserPreferences(
+            countryCode = safeCountry,
+            customCountryName = customCountry,
+            languageCode = safeLang,
+            gradeLevel = grade,
+            selectedSubject = subject,
+            autoSolveOnAttach = autoSolve
+        )
+    }
+
+    suspend fun updateCountry(countryCode: String, customCountryName: String? = null) {
+        if (RegionPolicy.isDisallowedQueryOrCode(countryCode) ||
+            (!customCountryName.isNullOrBlank() && RegionPolicy.isDisallowedQueryOrCode(customCountryName))
+        ) {
+            return
+        }
+        context.dataStore.edit { prefs ->
+            prefs[Keys.COUNTRY_CODE] = countryCode
+            if (customCountryName.isNullOrBlank()) {
+                prefs.remove(Keys.CUSTOM_COUNTRY_NAME)
+            } else {
+                prefs[Keys.CUSTOM_COUNTRY_NAME] = customCountryName
+            }
+        }
+    }
+
+    suspend fun updateLanguage(languageCode: String) {
+        if (RegionPolicy.isDisallowedQueryOrCode(languageCode)) return
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LANGUAGE_CODE] = languageCode
+        }
+    }
+
+    suspend fun updateGradeLevel(gradeLevel: GradeLevel) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.GRADE_LEVEL] = gradeLevel.id
+        }
+    }
+
+    suspend fun updateSubject(subject: SubjectCategory) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SELECTED_SUBJECT] = subject.id
+        }
+    }
+
+    suspend fun updateAutoSolve(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.AUTO_SOLVE_ON_ATTACH] = enabled
+        }
+    }
+}
