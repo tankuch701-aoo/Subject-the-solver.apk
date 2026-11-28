@@ -13,7 +13,7 @@ android {
     applicationId = "com.aistudio.homeworksolver.khmrxz"
     minSdk = 24
     targetSdk = 36
-    versionCode = 4
+    versionCode = 5
     versionName = "1.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -73,7 +73,8 @@ android {
         "META-INF/AL2.0",
         "META-INF/LGPL2.1",
         "META-INF/com/android/build/gradle/**",
-        "META-INF/version-control-info.textproto"
+        "META-INF/version-control-info.textproto",
+        "DebugProbesKt.bin"
       )
     }
   }

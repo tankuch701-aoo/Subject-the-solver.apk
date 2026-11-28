@@ -52,7 +52,7 @@ object AttachmentStorage {
                 if (detectedMime.startsWith("image/")) {
                     val compressed = decodeAndCompressImage(context, uri)
                         ?: error("Could not decode the selected image.")
-                    val targetFile = File(attachmentsDir, "${UUID.randomUUID()}.jpg")
+                    val targetFile = resolveSafeChildFile(attachmentsDir, "${UUID.randomUUID()}.jpg")
                     FileOutputStream(targetFile).use { it.write(compressed) }
                     PreparedAttachment(
                         localPath = targetFile.absolutePath,
@@ -66,7 +66,7 @@ object AttachmentStorage {
                         displayName.substringAfterLast('.', ""),
                         MimeTypeMap.getSingleton().getExtensionFromMimeType(detectedMime)
                     )
-                    val targetFile = File(attachmentsDir, "${UUID.randomUUID()}.$ext")
+                    val targetFile = resolveSafeChildFile(attachmentsDir, "${UUID.randomUUID()}.$ext")
                     var totalBytes = 0L
                     try {
                         resolver.openInputStream(uri)?.use { input ->
@@ -227,5 +227,14 @@ object AttachmentStorage {
                 file.delete()
             }
         }
+    }
+
+    private fun resolveSafeChildFile(parentDir: File, fileName: String): File {
+        val canonicalParent = parentDir.canonicalFile
+        val candidate = File(canonicalParent, fileName).canonicalFile
+        require(candidate.path.startsWith(canonicalParent.path + File.separator)) {
+            "Invalid attachment storage path."
+        }
+        return candidate
     }
 }
