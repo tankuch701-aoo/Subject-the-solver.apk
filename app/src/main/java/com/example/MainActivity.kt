@@ -58,7 +58,12 @@ class MainActivity : ComponentActivity() {
                 if (granted) {
                     val (uri, file) = AttachmentStorage.createTempCameraUri(context)
                     pendingCameraFile = file
-                    takePictureLauncher.launch(uri)
+                    runCatching { takePictureLauncher.launch(uri) }
+                        .onFailure {
+                            file.delete()
+                            pendingCameraFile = null
+                            Toast.makeText(context, uiState.strings.cameraPermissionNeeded, Toast.LENGTH_SHORT).show()
+                        }
                 } else {
                     Toast.makeText(
                         context,
@@ -103,20 +108,33 @@ class MainActivity : ComponentActivity() {
                         if (hasCamera) {
                             val (uri, file) = AttachmentStorage.createTempCameraUri(context)
                             pendingCameraFile = file
-                            takePictureLauncher.launch(uri)
+                            runCatching { takePictureLauncher.launch(uri) }
+                                .onFailure {
+                                    file.delete()
+                                    pendingCameraFile = null
+                                    Toast.makeText(context, uiState.strings.cameraPermissionNeeded, Toast.LENGTH_SHORT).show()
+                                }
                         } else {
                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                         }
                     },
                     onChoosePhotoClick = {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
+                        runCatching {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }.onFailure {
+                            runCatching {
+                                filePickerLauncher.launch(arrayOf("image/*"))
+                            }
+                        }
                     },
                     onUploadFileClick = {
-                        filePickerLauncher.launch(
-                            arrayOf("application/pdf", "image/*", "text/*")
-                        )
+                        runCatching {
+                            filePickerLauncher.launch(
+                                arrayOf("application/pdf", "image/*", "text/*")
+                            )
+                        }
                     },
                     onNewChat = viewModel::startNewSession,
                     onOpenSession = viewModel::openSession,
