@@ -71,7 +71,9 @@ android {
         "META-INF/*.version",
         "META-INF/androidx/**",
         "META-INF/AL2.0",
-        "META-INF/LGPL2.1"
+        "META-INF/LGPL2.1",
+        "META-INF/com/android/build/gradle/**",
+        "META-INF/version-control-info.textproto"
       )
     }
   }

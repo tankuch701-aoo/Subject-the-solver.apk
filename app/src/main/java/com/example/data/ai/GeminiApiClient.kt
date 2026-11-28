@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import okhttp3.CacheControl
 import okhttp3.ConnectionSpec
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -58,7 +59,7 @@ class GeminiApiClient {
         .readTimeout(0, TimeUnit.MILLISECONDS) // No timeout during solving so users always get full answers
         .writeTimeout(120, TimeUnit.SECONDS)
         .callTimeout(0, TimeUnit.MILLISECONDS)
-        .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS))
+        .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
@@ -132,6 +133,8 @@ class GeminiApiClient {
         try {
             val request = Request.Builder()
                 .url("https://generativelanguage.googleapis.com/v1beta/models")
+                .cacheControl(CacheControl.FORCE_NETWORK)
+                .addHeader("Cache-Control", "no-store")
                 .addHeader("x-goog-api-key", key)
                 .get()
                 .build()
@@ -357,6 +360,8 @@ class GeminiApiClient {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse"
         val request = Request.Builder()
             .url(url)
+            .cacheControl(CacheControl.FORCE_NETWORK)
+            .addHeader("Cache-Control", "no-store")
             .addHeader("x-goog-api-key", apiKey)
             .addHeader("Content-Type", "application/json")
             .post(payloadJson.toRequestBody(jsonMediaType))
@@ -368,6 +373,8 @@ class GeminiApiClient {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val request = Request.Builder()
             .url(url)
+            .cacheControl(CacheControl.FORCE_NETWORK)
+            .addHeader("Cache-Control", "no-store")
             .addHeader("x-goog-api-key", apiKey)
             .addHeader("Content-Type", "application/json")
             .post(payloadJson.toRequestBody(jsonMediaType))

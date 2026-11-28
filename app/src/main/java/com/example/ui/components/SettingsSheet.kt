@@ -1,7 +1,9 @@
 package com.example.ui.components
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -43,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +92,14 @@ fun SettingsSheet(
 
     var draftKey by remember(savedCustomApiKey) { mutableStateOf(savedCustomApiKey) }
     var showKeyPlain by remember { mutableStateOf(false) }
+
+    DisposableEffect(context) {
+        val activity = context as? Activity
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose {
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -196,7 +207,10 @@ fun SettingsSheet(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = {
-                                val clipText = clipboard.getText()?.text?.trim().orEmpty()
+                                val clipText = clipboard.getText()?.text
+                                    ?.filter { it.code in 0x21..0x7E }
+                                    ?.trim()
+                                    .orEmpty()
                                 if (clipText.isNotEmpty()) {
                                     draftKey = clipText
                                 }

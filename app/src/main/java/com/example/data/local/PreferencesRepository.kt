@@ -52,7 +52,8 @@ class PreferencesRepository(private val context: Context) {
         val subject = SubjectCategory.entries.firstOrNull { it.id == prefs[Keys.SELECTED_SUBJECT] }
             ?: SubjectCategory.ALL
         val autoSolve = prefs[Keys.AUTO_SOLVE_ON_ATTACH] ?: true
-        val customApiKey = prefs[Keys.CUSTOM_GEMINI_API_KEY]?.trim().orEmpty()
+        val rawStoredApiKey = prefs[Keys.CUSTOM_GEMINI_API_KEY]?.trim().orEmpty()
+        val customApiKey = ApiKeyCrypto.decrypt(rawStoredApiKey)
 
         UserPreferences(
             countryCode = safeCountry,
@@ -112,7 +113,7 @@ class PreferencesRepository(private val context: Context) {
             if (trimmed.isEmpty()) {
                 prefs.remove(Keys.CUSTOM_GEMINI_API_KEY)
             } else {
-                prefs[Keys.CUSTOM_GEMINI_API_KEY] = trimmed
+                prefs[Keys.CUSTOM_GEMINI_API_KEY] = ApiKeyCrypto.encrypt(trimmed)
             }
         }
     }
