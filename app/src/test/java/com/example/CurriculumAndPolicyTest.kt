@@ -2,8 +2,10 @@ package com.example
 
 import com.example.data.curriculum.AppStrings
 import com.example.data.curriculum.CurriculumCatalog
+import com.example.data.curriculum.GradeLevel
 import com.example.data.curriculum.KhmerOutputSanitizer
 import com.example.data.curriculum.RegionPolicy
+import com.example.data.curriculum.SlashCommandHelper
 import com.example.data.curriculum.SubjectCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,5 +78,39 @@ class CurriculumAndPolicyTest {
         assertFalse(cleaned.contains('}'))
         assertTrue(cleaned.contains("2 × 3"))
         assertTrue(cleaned.contains("(a)/(b)"))
+    }
+
+    @Test
+    fun slashCommandsSupportKhmerLevelsGlobalLevelsAndCustomSubject() {
+        val kh = CurriculumCatalog.findCountryByCode("KH")!!
+        val khCommands = SlashCommandHelper.buildCommandsForContext(kh, "km")
+        assertEquals("/ថ្នាក់ទី១២", khCommands.first().label)
+        assertTrue(khCommands.any { it.label == "/ថ្នាក់ទី៩" })
+        assertTrue(khCommands.any { it.insertText == "/custom:(" })
+
+        // Filtering "/12" matches Khmer "/ថ្នាក់ទី១២"
+        val filteredKh = SlashCommandHelper.filterCommands(khCommands, "/12")
+        assertTrue(filteredKh.any { it.id == "kh_g12" })
+
+        // Global country builds /level 1..12 and /custom:(subject)
+        val jp = CurriculumCatalog.findCountryByCode("JP")!!
+        val globalCommands = SlashCommandHelper.buildCommandsForContext(jp, "en")
+        assertTrue(globalCommands.any { it.label == "/level 1" })
+        assertTrue(globalCommands.any { it.label == "/level 12" })
+        assertTrue(globalCommands.any { it.label == "/custom:(subject)" })
+
+        // Parse Khmer grade + custom subject
+        val parsedKh = SlashCommandHelper.parseSlashCommands("/ថ្នាក់ទី១២ /custom:(រូបវិទ្យា) គណនាកម្លាំង F")
+        assertEquals("រូបវិទ្យា", parsedKh.customSubject)
+        assertEquals(GradeLevel.UPPER_SECONDARY, parsedKh.inferredGradeLevel)
+        assertTrue(parsedKh.levelLabel!!.contains("ថ្នាក់ទី១២"))
+        assertEquals("គណនាកម្លាំង F", parsedKh.cleanPrompt)
+
+        // Parse global level + custom subject
+        val parsedGlobal = SlashCommandHelper.parseSlashCommands("/level 1 /custom:(Arithmetic) 5 + 7 = ?")
+        assertEquals("Arithmetic", parsedGlobal.customSubject)
+        assertEquals(GradeLevel.PRIMARY, parsedGlobal.inferredGradeLevel)
+        assertEquals("Level 1 (Grade 1)", parsedGlobal.levelLabel)
+        assertEquals("5 + 7 = ?", parsedGlobal.cleanPrompt)
     }
 }

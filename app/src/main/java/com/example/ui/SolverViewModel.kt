@@ -16,6 +16,7 @@ import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.curriculum.GradeLevel
 import com.example.data.curriculum.LocalizedUiStrings
 import com.example.data.curriculum.RegionPolicy
+import com.example.data.curriculum.SlashCommandHelper
 import com.example.data.curriculum.SubjectCategory
 import com.example.data.local.AppDatabase
 import com.example.data.local.AttachmentStorage
@@ -35,7 +36,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 import java.io.File
 
 data class SolverUiState(
@@ -341,6 +341,17 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val effectivePrompt = text.ifEmpty { state.strings.solveImmediatelyPrompt }
+        val parsedCommand = SlashCommandHelper.parseSlashCommands(effectivePrompt)
+
+        if (parsedCommand.customSubject != null &&
+            RegionPolicy.isDisallowedQueryOrCode(parsedCommand.customSubject)
+        ) {
+            _uiState.update { it.copy(thailandBlockedNotice = true) }
+            return
+        }
+
+        val activeGrade = parsedCommand.inferredGradeLevel ?: state.gradeLevel
+        val safeCustomSubject = parsedCommand.customSubject
 
         activeGenerationJob = viewModelScope.launch {
             _uiState.update {
@@ -369,27 +380,29 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 chatDao.touchSession(sessionId, System.currentTimeMillis())
 
                 val countryName = state.customCountryName?.takeIf { it.isNotBlank() } ?: state.country.nameEn
-                val subjectTitle = state.strings.subjectNames[state.selectedSubject] ?: state.selectedSubject.name
-                val badge = "${state.country.flagEmoji} $countryName • $subjectTitle"
+                val subjectTitle = safeCustomSubject
+                    ?: (state.strings.subjectNames[state.selectedSubject] ?: state.selectedSubject.name)
+                val levelSuffix = parsedCommand.levelLabel?.let { " • $it" }.orEmpty()
+                val badge = "${state.country.flagEmoji} $countryName • $subjectTitle$levelSuffix"
 
                 var finalText = ""
-                withTimeout(65_000L) {
-                    geminiClient.streamSolveProblem(
-                        customApiKey = state.customGeminiApiKey,
-                        history = history,
-                        userText = effectivePrompt,
-                        attachmentPath = attachment?.localPath,
-                        attachmentMimeType = attachment?.mimeType,
-                        attachmentName = attachment?.displayName,
-                        country = state.country,
-                        customCountryName = state.customCountryName,
-                        languageCode = state.languageCode,
-                        gradeLevel = state.gradeLevel,
-                        selectedSubject = state.selectedSubject
-                    ).collect { partial ->
-                        finalText = partial
-                        _uiState.update { it.copy(streamingText = partial) }
-                    }
+                geminiClient.streamSolveProblem(
+                    customApiKey = state.customGeminiApiKey,
+                    history = history,
+                    userText = parsedCommand.cleanPrompt,
+                    attachmentPath = attachment?.localPath,
+                    attachmentMimeType = attachment?.mimeType,
+                    attachmentName = attachment?.displayName,
+                    country = state.country,
+                    customCountryName = state.customCountryName,
+                    languageCode = state.languageCode,
+                    gradeLevel = activeGrade,
+                    selectedSubject = state.selectedSubject,
+                    explicitLevelLabel = parsedCommand.levelLabel,
+                    customSubjectOverride = safeCustomSubject
+                ).collect { partial ->
+                    finalText = partial
+                    _uiState.update { it.copy(streamingText = partial) }
                 }
 
                 if (finalText.isNotBlank()) {
@@ -442,15 +455,13 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingCurriculumDeepDive = true, errorNotice = null) }
             try {
-                val result = withTimeout(45_000L) {
-                    geminiClient.fetchCountryCurriculumAnalysis(
-                        customApiKey = state.customGeminiApiKey,
-                        country = state.country,
-                        customCountryName = state.customCountryName,
-                        gradeLevel = state.gradeLevel,
-                        languageCode = state.languageCode
-                    )
-                }
+                val result = geminiClient.fetchCountryCurriculumAnalysis(
+                    customApiKey = state.customGeminiApiKey,
+                    country = state.country,
+                    customCountryName = state.customCountryName,
+                    gradeLevel = state.gradeLevel,
+                    languageCode = state.languageCode
+                )
                 _uiState.update {
                     it.copy(
                         curriculumDeepDiveText = result,

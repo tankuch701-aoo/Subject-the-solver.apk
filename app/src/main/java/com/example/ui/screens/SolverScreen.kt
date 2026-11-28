@@ -77,14 +77,17 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.curriculum.CurriculumCatalog
+import com.example.data.curriculum.SlashCommandHelper
 import com.example.data.curriculum.SubjectCategory
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
@@ -95,6 +98,7 @@ import com.example.ui.components.HistorySheet
 import com.example.ui.components.PlusAttachmentSheet
 import androidx.compose.material.icons.rounded.Settings
 import com.example.ui.components.SettingsSheet
+import com.example.ui.components.SlashCommandPluginMenu
 import com.example.ui.components.ThailandBlockedNoticeCard
 import com.example.ui.components.UserMessageBubble
 import kotlinx.coroutines.launch
@@ -143,6 +147,29 @@ fun SolverScreen(
     var showHistorySheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
+    var dismissedSlashForText by remember { mutableStateOf<String?>(null) }
+
+    val isKhmerSlashContext = uiState.country.countryCode.equals("KH", ignoreCase = true) ||
+        uiState.languageCode.equals("km", ignoreCase = true)
+    val allSlashCommands = remember(uiState.country.countryCode, uiState.languageCode) {
+        SlashCommandHelper.buildCommandsForContext(uiState.country, uiState.languageCode)
+    }
+    val activeSlashToken = remember(uiState.inputText) {
+        SlashCommandHelper.extractActiveSlashQuery(uiState.inputText)
+    }
+    val filteredSlashCommands = remember(allSlashCommands, activeSlashToken) {
+        if (activeSlashToken == null) emptyList()
+        else SlashCommandHelper.filterCommands(allSlashCommands, activeSlashToken)
+    }
+    val showSlashMenu = activeSlashToken != null &&
+        filteredSlashCommands.isNotEmpty() &&
+        dismissedSlashForText != uiState.inputText
+
+    LaunchedEffect(uiState.inputText) {
+        if (dismissedSlashForText != null && dismissedSlashForText != uiState.inputText) {
+            dismissedSlashForText = null
+        }
+    }
 
     LaunchedEffect(messages.size, uiState.streamingText) {
         val total = messages.size + if (uiState.isGenerating) 1 else 0
@@ -392,10 +419,47 @@ fun SolverScreen(
                     )
                 }
 
-                // Bottom Chat Input Bar with "+" Menu Button
+                AnimatedVisibility(visible = showSlashMenu) {
+                    SlashCommandPluginMenu(
+                        commands = filteredSlashCommands,
+                        isKhmer = isKhmerSlashContext,
+                        onSelectCommand = { item ->
+                            val updated = SlashCommandHelper.applySlashCommand(
+                                currentInput = uiState.inputText,
+                                activeToken = activeSlashToken,
+                                item = item
+                            )
+                            dismissedSlashForText = updated
+                            onInputChanged(updated)
+                        },
+                        onDismiss = { dismissedSlashForText = uiState.inputText }
+                    )
+                }
+
+                // Bottom Chat Input Bar with "+" Menu Button & "/" Plugin Trigger
                 ChatInputBar(
                     uiState = uiState,
-                    onInputChanged = onInputChanged,
+                    isSlashMenuVisible = showSlashMenu,
+                    onInputChanged = { newText ->
+                        dismissedSlashForText = null
+                        onInputChanged(newText)
+                    },
+                    onSlashButtonClick = {
+                        if (showSlashMenu) {
+                            dismissedSlashForText = uiState.inputText
+                        } else if (activeSlashToken != null) {
+                            dismissedSlashForText = null
+                        } else {
+                            val current = uiState.inputText
+                            val next = when {
+                                current.isEmpty() -> "/"
+                                current.last().isWhitespace() -> "$current/"
+                                else -> "$current /"
+                            }
+                            dismissedSlashForText = null
+                            onInputChanged(next)
+                        }
+                    },
                     onPlusClick = { showPlusMenuSheet = true },
                     onClearAttachment = onClearAttachment,
                     onSendClick = onSendMessage,
@@ -741,7 +805,9 @@ private fun WelcomeCurriculumDashboard(
 @Composable
 private fun ChatInputBar(
     uiState: SolverUiState,
+    isSlashMenuVisible: Boolean,
     onInputChanged: (String) -> Unit,
+    onSlashButtonClick: () -> Unit,
     onPlusClick: () -> Unit,
     onClearAttachment: () -> Unit,
     onSendClick: () -> Unit,
@@ -749,6 +815,22 @@ private fun ChatInputBar(
 ) {
     val strings = uiState.strings
     val hasContent = uiState.inputText.isNotBlank() || uiState.pendingAttachment != null
+    var textFieldValueState by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = uiState.inputText,
+                selection = TextRange(uiState.inputText.length)
+            )
+        )
+    }
+    val syncedTextFieldValue = if (textFieldValueState.text == uiState.inputText) {
+        textFieldValueState
+    } else {
+        TextFieldValue(
+            text = uiState.inputText,
+            selection = TextRange(uiState.inputText.length)
+        )
+    }
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -869,8 +951,11 @@ private fun ChatInputBar(
                 }
 
                 OutlinedTextField(
-                    value = uiState.inputText,
-                    onValueChange = onInputChanged,
+                    value = syncedTextFieldValue,
+                    onValueChange = { newValue ->
+                        textFieldValueState = newValue
+                        onInputChanged(newValue.text)
+                    },
                     placeholder = {
                         Text(
                             text = strings.chatPlaceholder,
@@ -878,6 +963,34 @@ private fun ChatInputBar(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = onSlashButtonClick,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("slash_plugin_button")
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSlashMenuVisible) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                }
+                            ) {
+                                Text(
+                                    text = "/",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isSlashMenuVisible) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     },
                     maxLines = 4,
                     shape = RoundedCornerShape(24.dp),

@@ -60,8 +60,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          RELEASE_TAG="release-apk-v1.2-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          RELEASE_TITLE="Release APK v1.2 Build #${GITHUB_RUN_NUMBER}"
+          RELEASE_TAG="release-apk-v1.3-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          RELEASE_TITLE="Release APK v1.3 Build #${GITHUB_RUN_NUMBER}"
           APK_SHA256="${{ steps.validate.outputs.apk_sha256 }}"
           APK_SIZE="${{ steps.validate.outputs.apk_size }}"
 

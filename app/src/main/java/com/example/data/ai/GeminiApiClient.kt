@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionSpec
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -53,9 +54,25 @@ data class GetKeyLinkCheckResult(
 class GeminiApiClient {
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS) // No timeout during solving so users always get full answers
+        .writeTimeout(120, TimeUnit.SECONDS)
+        .callTimeout(0, TimeUnit.MILLISECONDS)
+        .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS))
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
+    private val probeClient = client.newBuilder()
+        .readTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(25, TimeUnit.SECONDS)
+        .build()
+
+    private val linkProbeClient = client.newBuilder()
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -118,7 +135,7 @@ class GeminiApiClient {
                 .addHeader("x-goog-api-key", key)
                 .get()
                 .build()
-            client.newCall(request).execute().use { resp ->
+            probeClient.newCall(request).execute().use { resp ->
                 if (resp.isSuccessful) {
                     ApiKeyCheckResult(
                         isValid = true,
@@ -151,7 +168,7 @@ class GeminiApiClient {
                 .url(GET_API_KEY_URL)
                 .head()
                 .build()
-            client.newCall(request).execute().use { resp ->
+            linkProbeClient.newCall(request).execute().use { resp ->
                 val ok = resp.code in 200..399
                 GetKeyLinkCheckResult(
                     url = GET_API_KEY_URL,
@@ -181,7 +198,9 @@ class GeminiApiClient {
         customCountryName: String?,
         languageCode: String,
         gradeLevel: GradeLevel,
-        selectedSubject: SubjectCategory
+        selectedSubject: SubjectCategory,
+        explicitLevelLabel: String? = null,
+        customSubjectOverride: String? = null
     ): Flow<String> = flow {
         val effectiveKey = resolveEffectiveApiKey(customApiKey)
         if (effectiveKey.isEmpty()) {
@@ -193,7 +212,9 @@ class GeminiApiClient {
             customCountryName = customCountryName,
             languageCode = languageCode,
             gradeLevel = gradeLevel,
-            selectedSubject = selectedSubject
+            selectedSubject = selectedSubject,
+            explicitLevelLabel = explicitLevelLabel,
+            customSubjectOverride = customSubjectOverride
         )
 
         val requestPayload = buildChatRequestBody(
@@ -359,16 +380,20 @@ class GeminiApiClient {
         customCountryName: String?,
         languageCode: String,
         gradeLevel: GradeLevel,
-        selectedSubject: SubjectCategory
+        selectedSubject: SubjectCategory,
+        explicitLevelLabel: String? = null,
+        customSubjectOverride: String? = null
     ): String {
         val countryLabel = customCountryName?.takeIf { it.isNotBlank() } ?: "${country.nameEn} (${country.nameNative})"
         val langInfo = CurriculumCatalog.findLanguageByCode(languageCode)
         val langLabel = langInfo?.let { "${it.englishName} (${it.nativeName})" } ?: "Khmer / English"
-        val subjectLabel = if (selectedSubject == SubjectCategory.ALL) {
-            "Auto-detect any subject from the user's question, image, or file"
-        } else {
-            selectedSubject.name.replace('_', ' ')
+        val subjectLabel = when {
+            !customSubjectOverride.isNullOrBlank() -> "Custom Subject specified by student: $customSubjectOverride"
+            selectedSubject == SubjectCategory.ALL -> "Auto-detect any subject from the user's question, image, or file"
+            else -> selectedSubject.name.replace('_', ' ')
         }
+        val effectiveLevelText = explicitLevelLabel?.takeIf { it.isNotBlank() }
+            ?: gradeLevel.name.lowercase().replace('_', ' ')
 
         val prioritiesSummary = country.prioritizedSubjects
             .sortedBy { it.priorityRank }
@@ -393,7 +418,7 @@ class GeminiApiClient {
             - Country / Region: $countryLabel
             - Education Authority: ${country.authorityName}
             - National Exam System: ${country.examSystem}
-            - Student Grade Level: ${gradeLevel.name.lowercase().replace('_', ' ')}
+            - Student Grade / Class Level: $effectiveLevelText
             - Selected Subject Filter: $subjectLabel
             - Pedagogical & Notation Priority: ${country.pedagogicalStyle}
             - Local Subject Priority Ranking:
