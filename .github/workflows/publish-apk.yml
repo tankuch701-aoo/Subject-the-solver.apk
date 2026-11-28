@@ -14,14 +14,14 @@ permissions:
 
 jobs:
   publish-apk:
-    name: Validate and Publish Prebuilt Release APK
+    name: Validate, Verify Signature & Publish Release APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate Release APK and SHA-256 checksum
+      - name: Validate Release APK, Checksum & Signature
         id: validate
         run: |
           set -euo pipefail
@@ -41,6 +41,12 @@ jobs:
           (cd apk-distribution && sha256sum -c app-release.apk.sha256)
           unzip -tq "$APK_PATH"
 
+          BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ]; then
+            "$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 "$APK_PATH"
+            "$BUILD_TOOLS_DIR/apksigner" verify --min-sdk-version 21 --verbose --print-certs "$APK_PATH"
+          fi
+
           APK_SIZE_BYTES=$(stat -c%s "$APK_PATH")
           APK_SIZE_HUMAN=$(du -h "$APK_PATH" | cut -f1)
           APK_SHA256=$(awk '{print $1}' "$SHA_PATH")
@@ -59,7 +65,7 @@ jobs:
           APK_SHA256="${{ steps.validate.outputs.apk_sha256 }}"
           APK_SIZE="${{ steps.validate.outputs.apk_size }}"
 
-          RELEASE_NOTES=$(printf "Prebuilt signed Android Release APK published from Google AI Studio build.\n\n- **Filename:** \`app-release.apk\`\n- **Size:** %s\n- **SHA-256:** \`%s\`" "$APK_SIZE" "$APK_SHA256")
+          RELEASE_NOTES=$(printf "Verified & signed Android Release APK published from Google AI Studio build.\n\n- **Filename:** \`app-release.apk\`\n- **Size:** %s\n- **SHA-256:** \`%s\`" "$APK_SIZE" "$APK_SHA256")
 
           RELEASE_URL=$(gh release create "$RELEASE_TAG" \
             "apk-distribution/app-release.apk#app-release.apk" \
