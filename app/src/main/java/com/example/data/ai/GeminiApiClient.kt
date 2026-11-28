@@ -68,25 +68,31 @@ class GeminiApiClient {
         const val GET_API_KEY_URL = "https://aistudio.google.com/app/apikey"
     }
 
+    private fun sanitizeApiKey(rawKey: String): String {
+        val cleaned = rawKey
+            .filter { ch -> ch.code in 0x21..0x7E }
+            .trim()
+        if (cleaned.isEmpty() || cleaned == "MY_GEMINI_API_KEY") return ""
+        return cleaned
+    }
+
     fun resolveEffectiveApiKey(customApiKey: String): String {
-        val custom = customApiKey.trim()
-        if (custom.isNotEmpty() && custom != "MY_GEMINI_API_KEY") {
+        val custom = sanitizeApiKey(customApiKey)
+        if (custom.isNotEmpty()) {
             return custom
         }
-        val secretKey = BuildConfig.GEMINI_API_KEY.trim()
-        if (secretKey.isNotEmpty() && secretKey != "MY_GEMINI_API_KEY") {
+        val secretKey = sanitizeApiKey(BuildConfig.GEMINI_API_KEY)
+        if (secretKey.isNotEmpty()) {
             return secretKey
         }
         return ""
     }
 
     fun resolveKeySource(customApiKey: String): ApiKeySource {
-        val custom = customApiKey.trim()
-        if (custom.isNotEmpty() && custom != "MY_GEMINI_API_KEY") {
+        if (sanitizeApiKey(customApiKey).isNotEmpty()) {
             return ApiKeySource.IN_APP_CUSTOM
         }
-        val secretKey = BuildConfig.GEMINI_API_KEY.trim()
-        if (secretKey.isNotEmpty() && secretKey != "MY_GEMINI_API_KEY") {
+        if (sanitizeApiKey(BuildConfig.GEMINI_API_KEY).isNotEmpty()) {
             return ApiKeySource.AI_STUDIO_SECRET
         }
         return ApiKeySource.NONE
@@ -438,7 +444,8 @@ class GeminiApiClient {
         val currentParts = JSONArray()
         if (!attachmentPath.isNullOrBlank() && !attachmentMimeType.isNullOrBlank()) {
             val file = File(attachmentPath)
-            if (file.exists()) {
+            val maxAttachmentBytes = 15L * 1024L * 1024L
+            if (file.exists() && file.isFile && file.length() in 1L..maxAttachmentBytes) {
                 when {
                     attachmentMimeType.startsWith("image/") || attachmentMimeType == "application/pdf" -> {
                         val bytes = file.readBytes()
@@ -464,8 +471,8 @@ class GeminiApiClient {
                         }
                     }
                     else -> {
-                        val bytes = file.readBytes()
-                        if (bytes.size <= 10 * 1024 * 1024) {
+                        if (file.length() <= 10L * 1024L * 1024L) {
+                            val bytes = file.readBytes()
                             val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
                             currentParts.put(JSONObject().apply {
                                 put("inline_data", JSONObject().apply {

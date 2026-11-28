@@ -1,4 +1,4 @@
-name: Publish Debug APK
+name: Publish Release APK
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
       - main
       - master
     paths:
-      - apk-distribution/app-debug.apk
+      - apk-distribution/app-release.apk
   workflow_dispatch:
 
 permissions:
@@ -14,19 +14,19 @@ permissions:
 
 jobs:
   publish-apk:
-    name: Validate and Publish Prebuilt APK
+    name: Validate and Publish Prebuilt Release APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate APK and SHA-256 checksum
+      - name: Validate Release APK and SHA-256 checksum
         id: validate
         run: |
           set -euo pipefail
-          APK_PATH="apk-distribution/app-debug.apk"
-          SHA_PATH="apk-distribution/app-debug.apk.sha256"
+          APK_PATH="apk-distribution/app-release.apk"
+          SHA_PATH="apk-distribution/app-release.apk.sha256"
 
           if [ ! -f "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
             echo "Error: $APK_PATH is missing or empty."
@@ -38,7 +38,7 @@ jobs:
             exit 1
           fi
 
-          (cd apk-distribution && sha256sum -c app-debug.apk.sha256)
+          (cd apk-distribution && sha256sum -c app-release.apk.sha256)
           unzip -tq "$APK_PATH"
 
           APK_SIZE_BYTES=$(stat -c%s "$APK_PATH")
@@ -54,15 +54,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          RELEASE_TAG="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          RELEASE_TITLE="Debug APK Build #${GITHUB_RUN_NUMBER} (Attempt ${GITHUB_RUN_ATTEMPT})"
+          RELEASE_TAG="release-apk-v1.2-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          RELEASE_TITLE="Release APK v1.2 Build #${GITHUB_RUN_NUMBER}"
           APK_SHA256="${{ steps.validate.outputs.apk_sha256 }}"
           APK_SIZE="${{ steps.validate.outputs.apk_size }}"
 
-          RELEASE_NOTES=$(printf "Prebuilt Android Debug APK published automatically from Google AI Studio build.\n\n- **Filename:** \`app-debug.apk\`\n- **Size:** %s\n- **SHA-256:** \`%s\`" "$APK_SIZE" "$APK_SHA256")
+          RELEASE_NOTES=$(printf "Prebuilt signed Android Release APK published from Google AI Studio build.\n\n- **Filename:** \`app-release.apk\`\n- **Size:** %s\n- **SHA-256:** \`%s\`" "$APK_SIZE" "$APK_SHA256")
 
           RELEASE_URL=$(gh release create "$RELEASE_TAG" \
-            "apk-distribution/app-debug.apk#app-debug.apk" \
+            "apk-distribution/app-release.apk#app-release.apk" \
             --title "$RELEASE_TITLE" \
             --notes "$RELEASE_NOTES" \
             --latest)
@@ -72,9 +72,9 @@ jobs:
 
       - name: Write job summary
         run: |
-          DIRECT_URL="https://github.com/${{ github.repository }}/releases/latest/download/app-debug.apk"
+          DIRECT_URL="https://github.com/${{ github.repository }}/releases/latest/download/app-release.apk"
           {
-            echo "## Android Debug APK Published"
+            echo "## Android Release APK Published"
             echo ""
             echo "- **Release Tag:** \`${{ steps.release.outputs.release_tag }}\`"
             echo "- **APK Size:** ${{ steps.validate.outputs.apk_size }}"

@@ -26,9 +26,11 @@ data class PreparedAttachment(
 object AttachmentStorage {
     private const val MAX_IMAGE_DIM = 1600
     private const val MAX_FILE_BYTES = 15L * 1024L * 1024L // 15 MB
+    private const val CAMERA_CACHE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
 
     fun createTempCameraUri(context: Context): Pair<Uri, File> {
         val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+        pruneOldCameraCache(dir)
         val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
         val authority = "${context.packageName}.fileprovider"
         val uri = FileProvider.getUriForFile(context, authority, file)
@@ -39,7 +41,8 @@ object AttachmentStorage {
         withContext(Dispatchers.IO) {
             runCatching {
                 val resolver = context.contentResolver
-                val displayName = queryDisplayName(context, uri) ?: "problem_${System.currentTimeMillis()}"
+                val rawName = queryDisplayName(context, uri)
+                val displayName = sanitizeDisplayName(rawName, "problem_${System.currentTimeMillis()}")
                 val detectedMime = resolver.getType(uri)
                     ?: guessMimeFromName(displayName)
                     ?: "application/octet-stream"
@@ -59,25 +62,34 @@ object AttachmentStorage {
                         sizeBytes = compressed.size.toLong()
                     )
                 } else {
-                    val ext = displayName.substringAfterLast('.', "").takeIf { it.isNotBlank() }
-                        ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(detectedMime)
-                        ?: "bin"
+                    val ext = sanitizeExtension(
+                        displayName.substringAfterLast('.', ""),
+                        MimeTypeMap.getSingleton().getExtensionFromMimeType(detectedMime)
+                    )
                     val targetFile = File(attachmentsDir, "${UUID.randomUUID()}.$ext")
                     var totalBytes = 0L
-                    resolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(targetFile).use { output ->
-                            val buffer = ByteArray(8192)
-                            var read: Int
-                            while (input.read(buffer).also { read = it } != -1) {
-                                totalBytes += read
-                                if (totalBytes > MAX_FILE_BYTES) {
-                                    targetFile.delete()
-                                    error("File exceeds 15 MB size limit.")
+                    try {
+                        resolver.openInputStream(uri)?.use { input ->
+                            FileOutputStream(targetFile).use { output ->
+                                val buffer = ByteArray(8192)
+                                var read: Int
+                                while (input.read(buffer).also { read = it } != -1) {
+                                    totalBytes += read
+                                    if (totalBytes > MAX_FILE_BYTES) {
+                                        error("File exceeds 15 MB size limit.")
+                                    }
+                                    output.write(buffer, 0, read)
                                 }
-                                output.write(buffer, 0, read)
                             }
+                        } ?: error("Unable to open selected file.")
+
+                        if (totalBytes == 0L) {
+                            error("Selected file is empty.")
                         }
-                    } ?: error("Unable to open selected file.")
+                    } catch (e: Throwable) {
+                        targetFile.delete()
+                        throw e
+                    }
 
                     val normalizedMime = when {
                         detectedMime == "application/pdf" -> "application/pdf"
@@ -139,17 +151,28 @@ object AttachmentStorage {
             sampleSize *= 2
         }
 
-        val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decodeOptions = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
         val rawBitmap = context.contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, decodeOptions)
         } ?: return null
 
-        val scaledBitmap = scaleDownIfNeeded(rawBitmap, MAX_IMAGE_DIM)
-        val out = ByteArrayOutputStream()
-        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
-        if (scaledBitmap !== rawBitmap) rawBitmap.recycle()
-        scaledBitmap.recycle()
-        return out.toByteArray()
+        var scaledBitmap: Bitmap? = null
+        return try {
+            scaledBitmap = scaleDownIfNeeded(rawBitmap, MAX_IMAGE_DIM)
+            val out = ByteArrayOutputStream()
+            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
+            out.toByteArray().takeIf { it.isNotEmpty() }
+        } finally {
+            if (scaledBitmap != null && scaledBitmap !== rawBitmap && !scaledBitmap.isRecycled) {
+                scaledBitmap.recycle()
+            }
+            if (!rawBitmap.isRecycled) {
+                rawBitmap.recycle()
+            }
+        }
     }
 
     private fun scaleDownIfNeeded(bitmap: Bitmap, maxDim: Int): Bitmap {
@@ -176,5 +199,33 @@ object AttachmentStorage {
     private fun guessMimeFromName(name: String): String? {
         val ext = name.substringAfterLast('.', "").lowercase()
         return if (ext.isNotBlank()) MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) else null
+    }
+
+    private fun sanitizeDisplayName(raw: String?, fallback: String): String {
+        val cleaned = raw
+            ?.replace('\\', '_')
+            ?.replace('/', '_')
+            ?.replace("..", "_")
+            ?.filter { ch -> ch.code in 32..0x10FFFF && ch != '\u007F' }
+            ?.trim()
+            ?.take(120)
+        return if (cleaned.isNullOrBlank()) fallback else cleaned
+    }
+
+    private fun sanitizeExtension(rawExt: String, mimeExt: String?): String {
+        val candidate = rawExt.ifBlank { mimeExt.orEmpty() }
+            .lowercase()
+            .filter { it in 'a'..'z' || it in '0'..'9' }
+            .take(8)
+        return candidate.ifBlank { "bin" }
+    }
+
+    private fun pruneOldCameraCache(dir: File) {
+        val cutoff = System.currentTimeMillis() - CAMERA_CACHE_MAX_AGE_MS
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.lastModified() < cutoff) {
+                file.delete()
+            }
+        }
     }
 }
