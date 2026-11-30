@@ -1,11 +1,14 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -30,21 +34,28 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddComment
+import androidx.compose.material.icons.rounded.Architecture
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -86,21 +97,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.ai.GeminiModelCatalog
+import com.example.data.curriculum.AppStrings
 import com.example.data.curriculum.CurriculumCatalog
+import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.SlashCommandHelper
 import com.example.data.curriculum.SubjectCategory
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
+import com.example.data.local.LessonMemoryEntity
 import com.example.ui.SolverUiState
 import com.example.ui.components.AssistantMessageBubble
 import com.example.ui.components.CountryCurriculumSheet
-import com.example.ui.components.HistorySheet
+import com.example.ui.components.HistoryAndMemoryPanel
 import com.example.ui.components.PlusAttachmentSheet
-import androidx.compose.material.icons.rounded.Settings
-import com.example.ui.components.SettingsSheet
 import com.example.ui.components.SlashCommandPluginMenu
 import com.example.ui.components.ThailandBlockedNoticeCard
 import com.example.ui.components.UserMessageBubble
+import com.example.ui.theme.AngkorLogoDeep
+import com.example.ui.theme.KbachGoldBright
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -110,10 +125,13 @@ fun SolverScreen(
     uiState: SolverUiState,
     messages: List<ChatMessageEntity>,
     sessions: List<ChatSessionEntity>,
+    lessonMemories: List<LessonMemoryEntity>,
     onInputChanged: (String) -> Unit,
     onSendMessage: () -> Unit,
     onQuickPromptClick: (String) -> Unit,
     onSubjectSelected: (SubjectCategory) -> Unit,
+    onModelSelected: (String) -> Unit,
+    onEssayLengthSelected: (KhmerEssayLength) -> Unit,
     onCountrySelected: (com.example.data.curriculum.CountryCurriculum) -> Unit,
     onCustomCountrySelected: (String) -> Unit,
     onLanguageSelected: (String) -> Unit,
@@ -123,6 +141,9 @@ fun SolverScreen(
     onTakePhotoClick: () -> Unit,
     onChoosePhotoClick: () -> Unit,
     onUploadFileClick: () -> Unit,
+    onImportLessonFileClick: () -> Unit,
+    onImportLessonUrlClick: (String) -> Unit,
+    onDeleteLessonMemory: (Long) -> Unit,
     onNewChat: () -> Unit,
     onOpenSession: (Long) -> Unit,
     onDeleteSession: (Long) -> Unit,
@@ -144,12 +165,12 @@ fun SolverScreen(
     var showPlusMenuSheet by remember { mutableStateOf(false) }
     var showCountrySheet by remember { mutableStateOf(false) }
     var countrySheetInitialTab by remember { mutableIntStateOf(0) }
-    var showHistorySheet by remember { mutableStateOf(false) }
-    var showSettingsSheet by remember { mutableStateOf(false) }
+    var showHistoryPanel by remember { mutableStateOf(false) }
+    var showSettingsPage by remember { mutableStateOf(false) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     var dismissedSlashForText by remember { mutableStateOf<String?>(null) }
 
-    val isKhmerSlashContext = uiState.country.countryCode.equals("KH", ignoreCase = true) ||
+    val isKhmerContext = uiState.country.countryCode.equals("KH", ignoreCase = true) ||
         uiState.languageCode.equals("km", ignoreCase = true)
     val allSlashCommands = remember(uiState.country.countryCode, uiState.languageCode) {
         SlashCommandHelper.buildCommandsForContext(uiState.country, uiState.languageCode)
@@ -178,294 +199,376 @@ fun SolverScreen(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.statusBars,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                title = {
-                    Column {
-                        Text(
-                            text = strings.appTitle,
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val countryLabel = uiState.customCountryName?.takeIf { it.isNotBlank() }
-                            ?: "${uiState.country.flagEmoji} ${uiState.country.nameEn}"
-                        val langCodeUpper = uiState.languageCode.uppercase()
-                        Text(
-                            text = "$countryLabel • ${uiState.country.examSystem} • $langCodeUpper",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            countrySheetInitialTab = 0
-                            showCountrySheet = true
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("country_selector_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Public,
-                            contentDescription = strings.countryAndLanguageTitle,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            countrySheetInitialTab = 1
-                            showCountrySheet = true
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("language_selector_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Translate,
-                            contentDescription = strings.searchLanguageHint,
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                    IconButton(
-                        onClick = { showHistorySheet = true },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("history_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = strings.historyTitle
-                        )
-                    }
-                    IconButton(
-                        onClick = { showSettingsSheet = true },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = strings.settingsTitle
-                        )
-                    }
-                    if (messages.isNotEmpty()) {
-                        IconButton(
-                            onClick = onNewChat,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("new_chat_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AddComment,
-                                contentDescription = strings.newChat
-                            )
-                        }
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .imePadding()
-                .navigationBarsPadding(),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 840.dp)
-                    .fillMaxSize()
-            ) {
-                // Subject Priority Strip sorted by active country curriculum importance
-                SubjectPriorityStrip(
-                    sortedSubjects = uiState.sortedSubjects,
-                    selectedSubject = uiState.selectedSubject,
-                    prioritizedRanks = uiState.country.prioritizedSubjects.associate { it.subject to it.priorityRank },
-                    subjectNames = strings.subjectNames,
-                    onSelectSubject = onSubjectSelected
-                )
-
-                AnimatedVisibility(visible = uiState.thailandBlockedNotice) {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            ThailandBlockedNoticeCard(strings = strings)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                TextButton(onClick = onDismissThailandNotice) {
-                                    Text(strings.close)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                AnimatedVisibility(visible = uiState.isApiKeyMissing && uiState.errorNotice == null) {
-                    Surface(
-                        onClick = { showSettingsSheet = true },
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.statusBars,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = AngkorLogoDeep,
+                        titleContentColor = Color.White,
+                        actionIconContentColor = Color.White
+                    ),
+                    title = {
                         Row(
-                            modifier = Modifier.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Info,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer
+                            Image(
+                                painter = painterResource(id = R.drawable.img_khmer_logo),
+                                contentDescription = strings.appTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
                             )
-                            Text(
-                                text = strings.missingApiKeyNotice,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
+                            Column {
+                                Text(
+                                    text = strings.appTitle,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val countryLabel = uiState.customCountryName?.takeIf { it.isNotBlank() }
+                                    ?: "${uiState.country.flagEmoji} ${uiState.country.nameEn}"
+                                val modelInfo = GeminiModelCatalog.findById(uiState.selectedModelId)
+                                val modelShort = if (isKhmerContext) modelInfo.khmerName else modelInfo.displayName
+                                Text(
+                                    text = "$countryLabel • $modelShort",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = KbachGoldBright,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                    }
-                }
-
-                // Main Content Area: Welcome State or Active Chat Thread
-                Box(modifier = Modifier.weight(1f)) {
-                    if (messages.isEmpty() && !uiState.isGenerating) {
-                        WelcomeCurriculumDashboard(
-                            uiState = uiState,
-                            onOpenCurriculumSheet = {
-                                countrySheetInitialTab = 2
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = {
+                                countrySheetInitialTab = 0
                                 showCountrySheet = true
                             },
-                            onSamplePromptClick = onQuickPromptClick
-                        )
-                    } else {
-                        LazyColumn(
-                            state = listState,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("country_selector_button")
                         ) {
-                            items(messages, key = { it.id }) { msg ->
-                                if (msg.role == "user") {
-                                    UserMessageBubble(
-                                        message = msg,
-                                        onImageClick = { previewImagePath = it }
-                                    )
-                                } else {
-                                    AssistantMessageBubble(
-                                        text = msg.text,
-                                        curriculumBadge = msg.curriculumBadge,
-                                        isError = msg.isError,
-                                        isStreaming = false,
-                                        strings = strings,
-                                        onCopyClick = { copied ->
-                                            clipboard.setText(AnnotatedString(copied))
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar(strings.copiedToast)
-                                            }
-                                        },
-                                        onFollowUpClick = { followUp ->
-                                            onQuickPromptClick(followUp)
-                                        }
-                                    )
-                                }
+                            Icon(
+                                imageVector = Icons.Rounded.Public,
+                                contentDescription = strings.countryAndLanguageTitle,
+                                tint = KbachGoldBright
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                countrySheetInitialTab = 1
+                                showCountrySheet = true
+                            },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("language_selector_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Translate,
+                                contentDescription = strings.searchLanguageHint,
+                                tint = Color.White
+                            )
+                        }
+                        IconButton(
+                            onClick = { showHistoryPanel = true },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("history_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = strings.historyTitle,
+                                tint = Color.White
+                            )
+                        }
+                        IconButton(
+                            onClick = { showSettingsPage = true },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = strings.settingsTitle,
+                                tint = KbachGoldBright
+                            )
+                        }
+                        if (messages.isNotEmpty()) {
+                            IconButton(
+                                onClick = onNewChat,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("new_chat_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AddComment,
+                                    contentDescription = strings.newChat,
+                                    tint = Color.White
+                                )
                             }
-
-                            if (uiState.isGenerating) {
-                                item(key = "streaming_bubble") {
-                                    val badgeCountry = uiState.customCountryName?.takeIf { it.isNotBlank() }
-                                        ?: uiState.country.nameEn
-                                    val badgeSubject = strings.subjectNames[uiState.selectedSubject]
-                                        ?: uiState.selectedSubject.name
-                                    AssistantMessageBubble(
-                                        text = uiState.streamingText,
-                                        curriculumBadge = "${uiState.country.flagEmoji} $badgeCountry • $badgeSubject",
-                                        isError = false,
-                                        isStreaming = true,
-                                        strings = strings,
-                                        onCopyClick = {},
-                                        onFollowUpClick = {}
-                                    )
+                        }
+                    }
+                )
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .imePadding()
+                    .navigationBarsPadding(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 840.dp)
+                        .fillMaxSize()
+                ) {
+                    AnimatedVisibility(visible = uiState.thailandBlockedNotice) {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                ThailandBlockedNoticeCard(strings = strings)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    TextButton(onClick = onDismissThailandNotice) {
+                                        Text(strings.close)
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                if (uiState.isGenerating) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp),
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-
-                AnimatedVisibility(visible = showSlashMenu) {
-                    SlashCommandPluginMenu(
-                        commands = filteredSlashCommands,
-                        isKhmer = isKhmerSlashContext,
-                        onSelectCommand = { item ->
-                            val updated = SlashCommandHelper.applySlashCommand(
-                                currentInput = uiState.inputText,
-                                activeToken = activeSlashToken,
-                                item = item
-                            )
-                            dismissedSlashForText = updated
-                            onInputChanged(updated)
-                        },
-                        onDismiss = { dismissedSlashForText = uiState.inputText }
-                    )
-                }
-
-                // Bottom Chat Input Bar with "+" Menu Button & "/" Plugin Trigger
-                ChatInputBar(
-                    uiState = uiState,
-                    isSlashMenuVisible = showSlashMenu,
-                    onInputChanged = { newText ->
-                        dismissedSlashForText = null
-                        onInputChanged(newText)
-                    },
-                    onSlashButtonClick = {
-                        if (showSlashMenu) {
-                            dismissedSlashForText = uiState.inputText
-                        } else if (activeSlashToken != null) {
-                            dismissedSlashForText = null
-                        } else {
-                            val current = uiState.inputText
-                            val next = when {
-                                current.isEmpty() -> "/"
-                                current.last().isWhitespace() -> "$current/"
-                                else -> "$current /"
+                    AnimatedVisibility(visible = uiState.isApiKeyMissing && uiState.errorNotice == null) {
+                        Surface(
+                            onClick = { showSettingsPage = true },
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = strings.missingApiKeyNotice,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
                             }
-                            dismissedSlashForText = null
-                            onInputChanged(next)
                         }
-                    },
-                    onPlusClick = { showPlusMenuSheet = true },
-                    onClearAttachment = onClearAttachment,
-                    onSendClick = onSendMessage,
-                    onDismissError = onDismissError
-                )
+                    }
+
+                    // Main Content Area: Welcome State or Active Chat Thread
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (messages.isEmpty() && !uiState.isGenerating) {
+                            WelcomeCurriculumDashboard(
+                                uiState = uiState,
+                                memoryCount = lessonMemories.size,
+                                onOpenCurriculumSheet = {
+                                    countrySheetInitialTab = 2
+                                    showCountrySheet = true
+                                },
+                                onOpenSettingsMemory = { showSettingsPage = true },
+                                onSamplePromptClick = { subject, prompt ->
+                                    onSubjectSelected(subject)
+                                    onQuickPromptClick(prompt)
+                                }
+                            )
+                        } else {
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(messages, key = { it.id }) { msg ->
+                                    if (msg.role == "user") {
+                                        UserMessageBubble(
+                                            message = msg,
+                                            onImageClick = { previewImagePath = it }
+                                        )
+                                    } else {
+                                        AssistantMessageBubble(
+                                            text = msg.text,
+                                            curriculumBadge = msg.curriculumBadge,
+                                            isError = msg.isError,
+                                            isStreaming = false,
+                                            strings = strings,
+                                            onCopyClick = { copied ->
+                                                clipboard.setText(AnnotatedString(copied))
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(strings.copiedToast)
+                                                }
+                                            },
+                                            onFollowUpClick = { followUp ->
+                                                onQuickPromptClick(followUp)
+                                            }
+                                        )
+                                    }
+                                }
+
+                                if (uiState.isGenerating) {
+                                    item(key = "streaming_bubble") {
+                                        val badgeCountry = uiState.customCountryName?.takeIf { it.isNotBlank() }
+                                            ?: uiState.country.nameEn
+                                        val badgeSubject = strings.subjectNames[uiState.selectedSubject]
+                                            ?: uiState.selectedSubject.name
+                                        AssistantMessageBubble(
+                                            text = uiState.streamingText,
+                                            curriculumBadge = "${uiState.country.flagEmoji} $badgeCountry • $badgeSubject",
+                                            isError = false,
+                                            isStreaming = true,
+                                            strings = strings,
+                                            onCopyClick = {},
+                                            onFollowUpClick = {}
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.isGenerating) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp),
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showSlashMenu) {
+                        SlashCommandPluginMenu(
+                            commands = filteredSlashCommands,
+                            isKhmer = isKhmerContext,
+                            onSelectCommand = { item ->
+                                val updated = SlashCommandHelper.applySlashCommand(
+                                    currentInput = uiState.inputText,
+                                    activeToken = activeSlashToken,
+                                    item = item
+                                )
+                                dismissedSlashForText = updated
+                                onInputChanged(updated)
+                            },
+                            onDismiss = { dismissedSlashForText = uiState.inputText }
+                        )
+                    }
+
+                    // Bottom Chat Input Box with In-Box Searchable Subject Dropdown + Persistent Selection
+                    ChatInputBar(
+                        uiState = uiState,
+                        isKhmer = isKhmerContext,
+                        isSlashMenuVisible = showSlashMenu,
+                        onSubjectSelected = onSubjectSelected,
+                        onEssayLengthSelected = onEssayLengthSelected,
+                        onInputChanged = { newText ->
+                            dismissedSlashForText = null
+                            onInputChanged(newText)
+                        },
+                        onSlashButtonClick = {
+                            if (showSlashMenu) {
+                                dismissedSlashForText = uiState.inputText
+                            } else if (activeSlashToken != null) {
+                                dismissedSlashForText = null
+                            } else {
+                                val current = uiState.inputText
+                                val next = when {
+                                    current.isEmpty() -> "/"
+                                    current.last().isWhitespace() -> "$current/"
+                                    else -> "$current /"
+                                }
+                                dismissedSlashForText = null
+                                onInputChanged(next)
+                            }
+                        },
+                        onPlusClick = { showPlusMenuSheet = true },
+                        onClearAttachment = onClearAttachment,
+                        onSendClick = onSendMessage,
+                        onDismissError = onDismissError
+                    )
+                }
             }
+        }
+
+        // Smooth Left-to-Right Slide Animation for Saved Chats & Lesson Memory
+        AnimatedVisibility(
+            visible = showHistoryPanel,
+            enter = slideInHorizontally(animationSpec = tween(320)) { -it } + fadeIn(tween(240)),
+            exit = slideOutHorizontally(animationSpec = tween(260)) { -it } + fadeOut(tween(200))
+        ) {
+            HistoryAndMemoryPanel(
+                sessions = sessions,
+                lessonMemories = lessonMemories,
+                activeSessionId = uiState.activeSessionId,
+                strings = strings,
+                isImportingMemory = uiState.isImportingMemory,
+                onSelectSession = onOpenSession,
+                onDeleteSession = onDeleteSession,
+                onNewChat = onNewChat,
+                onImportLessonFileClick = onImportLessonFileClick,
+                onImportLessonUrlClick = onImportLessonUrlClick,
+                onDeleteLessonMemory = onDeleteLessonMemory,
+                onDismiss = { showHistoryPanel = false }
+            )
+        }
+
+        // Smooth Left-to-Right Slide Animation for Full-Screen Settings Page
+        AnimatedVisibility(
+            visible = showSettingsPage,
+            enter = slideInHorizontally(animationSpec = tween(340)) { -it } + fadeIn(tween(260)),
+            exit = slideOutHorizontally(animationSpec = tween(280)) { -it } + fadeOut(tween(220))
+        ) {
+            SettingsScreen(
+                strings = strings,
+                languageCode = uiState.languageCode,
+                selectedModelId = uiState.selectedModelId,
+                essayLength = uiState.essayLength,
+                autoSolveOnAttach = uiState.autoSolveOnAttach,
+                savedCustomApiKey = uiState.customGeminiApiKey,
+                activeKeySource = uiState.activeKeySource,
+                keyCheckResult = uiState.keyCheckResult,
+                isCheckingKey = uiState.isCheckingKey,
+                linkCheckResult = uiState.linkCheckResult,
+                isCheckingLink = uiState.isCheckingLink,
+                lessonMemories = lessonMemories,
+                isImportingMemory = uiState.isImportingMemory,
+                memoryStatusMessage = uiState.memoryStatusMessage,
+                memoryErrorMessage = uiState.memoryErrorMessage,
+                onSelectModel = onModelSelected,
+                onSelectEssayLength = onEssayLengthSelected,
+                onToggleAutoSolve = onToggleAutoSolve,
+                onSaveApiKey = onSaveApiKey,
+                onClearApiKey = onClearApiKey,
+                onVerifyCurrentKey = onVerifyApiKey,
+                onCheckAndGetKeyLink = onCheckGetKeyLink,
+                onImportLessonFileClick = onImportLessonFileClick,
+                onImportLessonUrlClick = onImportLessonUrlClick,
+                onDeleteLessonMemory = onDeleteLessonMemory,
+                onOpenCountryLanguageSettings = {
+                    countrySheetInitialTab = 0
+                    showCountrySheet = true
+                },
+                onClose = { showSettingsPage = false }
+            )
         }
     }
 
@@ -501,35 +604,6 @@ fun SolverScreen(
         )
     }
 
-    if (showHistorySheet) {
-        HistorySheet(
-            sessions = sessions,
-            activeSessionId = uiState.activeSessionId,
-            strings = strings,
-            onSelectSession = onOpenSession,
-            onDeleteSession = onDeleteSession,
-            onNewChat = onNewChat,
-            onDismiss = { showHistorySheet = false }
-        )
-    }
-
-    if (showSettingsSheet) {
-        SettingsSheet(
-            strings = strings,
-            savedCustomApiKey = uiState.customGeminiApiKey,
-            activeKeySource = uiState.activeKeySource,
-            keyCheckResult = uiState.keyCheckResult,
-            isCheckingKey = uiState.isCheckingKey,
-            linkCheckResult = uiState.linkCheckResult,
-            isCheckingLink = uiState.isCheckingLink,
-            onSaveApiKey = onSaveApiKey,
-            onClearApiKey = onClearApiKey,
-            onVerifyCurrentKey = onVerifyApiKey,
-            onCheckAndGetKeyLink = onCheckGetKeyLink,
-            onDismiss = { showSettingsSheet = false }
-        )
-    }
-
     if (!previewImagePath.isNullOrBlank()) {
         Dialog(onDismissRequest = { previewImagePath = null }) {
             Surface(
@@ -561,63 +635,12 @@ fun SolverScreen(
 }
 
 @Composable
-private fun SubjectPriorityStrip(
-    sortedSubjects: List<SubjectCategory>,
-    selectedSubject: SubjectCategory,
-    prioritizedRanks: Map<SubjectCategory, Int>,
-    subjectNames: Map<SubjectCategory, String>,
-    onSelectSubject: (SubjectCategory) -> Unit
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            sortedSubjects.forEach { subject ->
-                val isSelected = subject == selectedSubject
-                val rank = prioritizedRanks[subject]
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { onSelectSubject(subject) },
-                    leadingIcon = if (rank != null && rank <= 3) {
-                        {
-                            Icon(
-                                imageVector = Icons.Rounded.Star,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                                tint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.tertiary
-                            )
-                        }
-                    } else null,
-                    label = {
-                        Text(
-                            text = subjectNames[subject] ?: subject.name,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun WelcomeCurriculumDashboard(
     uiState: SolverUiState,
+    memoryCount: Int,
     onOpenCurriculumSheet: () -> Unit,
-    onSamplePromptClick: (String) -> Unit
+    onOpenSettingsMemory: () -> Unit,
+    onSamplePromptClick: (SubjectCategory, String) -> Unit
 ) {
     val strings = uiState.strings
     val country = uiState.country
@@ -630,6 +653,7 @@ private fun WelcomeCurriculumDashboard(
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.5.dp, KbachGoldBright.copy(alpha = 0.65f)),
                 tonalElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -650,7 +674,7 @@ private fun WelcomeCurriculumDashboard(
                                 Brush.verticalGradient(
                                     colors = listOf(
                                         Color.Transparent,
-                                        Color(0xCC0D1B33)
+                                        Color(0xDD24050D)
                                     )
                                 )
                             )
@@ -666,12 +690,48 @@ private fun WelcomeCurriculumDashboard(
                         Text(
                             text = "${country.flagEmoji} ${uiState.customCountryName ?: country.nameNative} • $langLabel",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            color = KbachGoldBright
                         )
                         Text(
                             text = "${country.authorityName} • ${country.examSystem}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.88f)
+                            color = Color.White.copy(alpha = 0.92f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Quick Lesson Memory card shortcut
+        item {
+            Surface(
+                onClick = onOpenSettingsMemory,
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoStories,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${strings.lessonMemoryTitle} ($memoryCount)",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Text(
+                            text = strings.lessonMemorySubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -730,13 +790,13 @@ private fun WelcomeCurriculumDashboard(
                                 modifier = Modifier
                                     .size(24.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.tertiaryContainer),
+                                    .background(MaterialTheme.colorScheme.secondaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "${priority.priorityRank}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
@@ -767,7 +827,7 @@ private fun WelcomeCurriculumDashboard(
 
         items(strings.samplePrompts) { (subject, prompt) ->
             Surface(
-                onClick = { onSamplePromptClick(prompt) },
+                onClick = { onSamplePromptClick(subject, prompt) },
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
@@ -805,7 +865,10 @@ private fun WelcomeCurriculumDashboard(
 @Composable
 private fun ChatInputBar(
     uiState: SolverUiState,
+    isKhmer: Boolean,
     isSlashMenuVisible: Boolean,
+    onSubjectSelected: (SubjectCategory) -> Unit,
+    onEssayLengthSelected: (KhmerEssayLength) -> Unit,
     onInputChanged: (String) -> Unit,
     onSlashButtonClick: () -> Unit,
     onPlusClick: () -> Unit,
@@ -814,6 +877,27 @@ private fun ChatInputBar(
     onDismissError: () -> Unit
 ) {
     val strings = uiState.strings
+    val englishSubjectNames = remember { AppStrings.forLanguage("en").subjectNames }
+    val prioritizedRanks = remember(uiState.country) {
+        uiState.country.prioritizedSubjects.associate { it.subject to it.priorityRank }
+    }
+
+    var isSubjectDropdownOpen by remember { mutableStateOf(false) }
+    var subjectSearchQuery by remember { mutableStateOf("") }
+
+    val filteredSubjects = remember(uiState.sortedSubjects, subjectSearchQuery, strings.subjectNames) {
+        if (subjectSearchQuery.isBlank()) {
+            uiState.sortedSubjects
+        } else {
+            val q = subjectSearchQuery.trim().lowercase()
+            uiState.sortedSubjects.filter { subj ->
+                val localName = (strings.subjectNames[subj] ?: subj.name).lowercase()
+                val enName = (englishSubjectNames[subj] ?: subj.name).lowercase()
+                localName.contains(q) || enName.contains(q) || subj.id.contains(q)
+            }
+        }
+    }
+
     val hasContent = uiState.inputText.isNotBlank() || uiState.pendingAttachment != null
     var textFieldValueState by remember {
         mutableStateOf(
@@ -926,12 +1010,231 @@ private fun ChatInputBar(
                 }
             }
 
+            // IN-BOX SUBJECT DROPDOWN + SEARCH BAR (loads persistently inside the chat box, NOT inside typed text, and NEVER resets on Send)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box {
+                    val activeSubjectName = strings.subjectNames[uiState.selectedSubject]
+                        ?: uiState.selectedSubject.name
+                    Surface(
+                        onClick = {
+                            subjectSearchQuery = ""
+                            isSubjectDropdownOpen = true
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (uiState.selectedSubject == SubjectCategory.ALL) {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (uiState.selectedSubject == SubjectCategory.ALL) {
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.secondary
+                            }
+                        ),
+                        modifier = Modifier.testTag("chat_box_subject_dropdown")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MenuBook,
+                                contentDescription = strings.subjectSelectorLabel,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "${strings.subjectSelectorLabel}: $activeSubjectName",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = isSubjectDropdownOpen,
+                        onDismissRequest = { isSubjectDropdownOpen = false },
+                        modifier = Modifier
+                            .widthIn(min = 270.dp, max = 340.dp)
+                            .background(MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = subjectSearchQuery,
+                                onValueChange = { subjectSearchQuery = it },
+                                placeholder = {
+                                    Text(
+                                        text = strings.searchSubjectHint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("subject_dropdown_search")
+                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 260.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                filteredSubjects.forEach { subject ->
+                                    val isSelected = subject == uiState.selectedSubject
+                                    val rank = prioritizedRanks[subject]
+                                    val localName = strings.subjectNames[subject] ?: subject.name
+                                    val enName = englishSubjectNames[subject] ?: subject.name
+                                    val subLabel = if (localName != enName) enName else null
+
+                                    Surface(
+                                        onClick = {
+                                            onSubjectSelected(subject)
+                                            isSubjectDropdownOpen = false
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("subject_dropdown_item_${subject.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            if (rank != null && rank <= 3) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Star,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.secondary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = localName,
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                                    )
+                                                )
+                                                if (subLabel != null) {
+                                                    Text(
+                                                        text = subLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Context indicator pill inside chat box for special subject modes
+                if (uiState.selectedSubject == SubjectCategory.LITERATURE) {
+                    val nextLength = when (uiState.essayLength) {
+                        KhmerEssayLength.STANDARD -> KhmerEssayLength.LINES_100
+                        KhmerEssayLength.LINES_100 -> KhmerEssayLength.PAGES_3
+                        KhmerEssayLength.PAGES_3 -> KhmerEssayLength.PAGES_5
+                        KhmerEssayLength.PAGES_5 -> KhmerEssayLength.STANDARD
+                    }
+                    Surface(
+                        onClick = { onEssayLengthSelected(nextLength) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        modifier = Modifier.testTag("essay_length_quick_toggle")
+                    ) {
+                        Text(
+                            text = if (isKhmer) uiState.essayLength.labelKm else uiState.essayLength.labelEn,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
+                        )
+                    }
+                } else if (uiState.selectedSubject == SubjectCategory.MATHEMATICS ||
+                    uiState.selectedSubject == SubjectCategory.HOME_ECONOMICS
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.75f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Architecture,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (isKhmer) "គូររូប & ផ្គុំ" else "Visual & Fusion",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Plus "+" Button opening Camera / Photo / File menu
                 Surface(
                     onClick = onPlusClick,
                     shape = CircleShape,

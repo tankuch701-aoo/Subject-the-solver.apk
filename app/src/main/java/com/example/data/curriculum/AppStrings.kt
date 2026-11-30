@@ -18,6 +18,8 @@ data class LocalizedUiStrings(
     val countryAndLanguageTitle: String,
     val searchCountryHint: String,
     val searchLanguageHint: String,
+    val searchSubjectHint: String,
+    val subjectSelectorLabel: String,
     val selectGradeLevel: String,
     val historyTitle: String,
     val newChat: String,
@@ -46,6 +48,17 @@ data class LocalizedUiStrings(
     val pasteKey: String,
     val verifyKey: String,
     val clearKey: String,
+    val modelSectionTitle: String,
+    val modelSectionSubtitle: String,
+    val lessonMemoryTitle: String,
+    val lessonMemorySubtitle: String,
+    val importLessonFile: String,
+    val lessonUrlHint: String,
+    val installUrlMemory: String,
+    val emptyLessonMemory: String,
+    val essayLengthTitle: String,
+    val visualBlueprintTitle: String,
+    val partFusionTitle: String,
     val subjectNames: Map<SubjectCategory, String>,
     val gradeNames: Map<GradeLevel, String>,
     val samplePrompts: List<Pair<SubjectCategory, String>>
@@ -71,9 +84,9 @@ object AppStrings {
         chatPlaceholder = "វាយលំហាត់ ឬសំណួររបស់អ្នកនៅទីនេះ...",
         plusMenuTitle = "បញ្ចូលលំហាត់ភ្លាមៗ",
         takePhoto = "ថតរូបលំហាត់",
-        takePhotoDesc = "បើកកាមេរ៉ាថតសៀវភៅ ឬក្រដាសលំហាត់",
+        takePhotoDesc = "បើកកាមេរ៉ាថតសៀវភៅ ឬរូបធរណីមាត្រ",
         choosePhoto = "ជ្រើសរូបភាពពីវិចិត្រសាល",
-        choosePhotoDesc = "រូបភាពលំហាត់ JPG, PNG",
+        choosePhotoDesc = "រូបភាពលំហាត់គណិត-គេហវិទ្យា JPG, PNG",
         uploadFile = "ផ្ទុកឯកសារឡើង (PDF / File)",
         uploadFileDesc = "ឯកសារ PDF, អត្ថបទ ឬរូបភាព",
         autoSolveLabel = "ដោះស្រាយភ្លាមៗពេលភ្ជាប់រូប/ឯកសារ",
@@ -84,8 +97,10 @@ object AppStrings {
         countryAndLanguageTitle = "ប្រទេស កម្មវិធីសិក្សា និងភាសា",
         searchCountryHint = "ស្វែងរកប្រទេស (លើកលែងប្រទេសថៃ)...",
         searchLanguageHint = "ស្វែងរកភាសាសកល...",
+        searchSubjectHint = "ស្វែងរកមុខវិជ្ជា (ភាសាខ្មែរ, គណិត, គេហវិទ្យា...)",
+        subjectSelectorLabel = "មុខវិជ្ជា",
         selectGradeLevel = "កម្រិតថ្នាក់សិក្សា",
-        historyTitle = "ប្រវត្តិលំហាត់បានដោះស្រាយ",
+        historyTitle = "ទិន្នន័យរក្សាទុក & មេរៀន",
         newChat = "លំហាត់ថ្មី",
         noHistoryYet = "មិនទាន់មានប្រវត្តិដោះស្រាយលំហាត់នៅឡើយទេ",
         thailandRestrictedTitle = "មិនអនុញ្ញាតសម្រាប់ប្រទេសថៃ",
@@ -93,7 +108,7 @@ object AppStrings {
         copySolution = "ចម្លងចម្លើយ",
         copiedToast = "បានចម្លងចម្លើយ",
         solvingNow = "កំពុងវិភាគ និងដោះស្រាយតាមកម្មវិធីសិក្សា...",
-        solveImmediatelyPrompt = "សូមអាន និងដោះស្រាយលំហាត់ក្នុងរូបភាព ឬឯកសារនេះជាជំហានៗភ្លាមៗ ដោយផ្តល់អាទិភាពតាមកម្មវិធីសិក្សាក្នុងប្រទេសដែលបានជ្រើសរើស។",
+        solveImmediatelyPrompt = "សូមអាន និងដោះស្រាយលំហាត់ក្នុងរូបភាព ឬឯកសារនេះជាជំហានៗភ្លាមៗ ដោយគូររូបភាព និងពន្យល់ការផ្គុំផ្នែកនីមួយៗប្រសិនបើជាគណិតវិទ្យា ឬគេហវិទ្យា។",
         explainSimpler = "ពន្យល់ឱ្យកាន់តែងាយយល់",
         similarPractice = "បង្កើតលំហាត់ស្រដៀងគ្នា",
         checkCurriculumFocus = "មើលចំណុចអាទិភាពកម្មវិធីសិក្សា",
@@ -104,7 +119,7 @@ object AppStrings {
         clearAttachment = "ដកឯកសារចេញ",
         close = "បិទ",
         delete = "លុប",
-        settingsTitle = "ការកំណត់ និង Gemini API Key",
+        settingsTitle = "ការកំណត់ប្រព័ន្ធ និង AI",
         apiKeyLabel = "បញ្ចូល Gemini API Key",
         apiKeyHint = "បិទភ្ជាប់ API Key នៅទីនេះ (AIza...)",
         getKeyShort = "Get Key",
@@ -112,16 +127,28 @@ object AppStrings {
         pasteKey = "បិទភ្ជាប់",
         verifyKey = "ពិនិត្យ Key",
         clearKey = "សម្អាត",
+        modelSectionTitle = "ជ្រើសរើសម៉ូដែល AI (៥ ម៉ូដែល)",
+        modelSectionSubtitle = "ជ្រើសរើសម៉ូដែល Gemini តាមតម្រូវការដោះស្រាយលំហាត់ និងសំណេរវែង",
+        lessonMemoryTitle = "បញ្ចូលមេរៀន និងតំណភ្ជាប់ (Memory)",
+        lessonMemorySubtitle = "នាំចូលឯកសារមេរៀន ឬ Link URL ដើម្បីឱ្យកម្មវិធីចងចាំ និងឆ្លើយបានលឿន",
+        importLessonFile = "នាំចូលឯកសារមេរៀន",
+        lessonUrlHint = "បិទភ្ជាប់ URL មេរៀន (https://...)",
+        installUrlMemory = "បញ្ចូលទៅ Memory",
+        emptyLessonMemory = "មិនទាន់មានមេរៀនរក្សាទុកក្នុង Memory នៅឡើយទេ",
+        essayLengthTitle = "ប្រវែងតែងសេចក្តី (ភាសាខ្មែរ)",
+        visualBlueprintTitle = "គំនូសប្លង់រូបភាព (ធរណីមាត្រ / គេហវិទ្យា)",
+        partFusionTitle = "ព័ត៌មានលម្អិតពីការផ្គុំផ្នែកនីមួយៗ",
         subjectNames = mapOf(
             SubjectCategory.ALL to "គ្រប់មុខវិជ្ជា",
             SubjectCategory.MATHEMATICS to "គណិតវិទ្យា",
             SubjectCategory.PHYSICS to "រូបវិទ្យា",
             SubjectCategory.CHEMISTRY to "គីមីវិទ្យា",
             SubjectCategory.BIOLOGY to "ជីវវិទ្យា",
-            SubjectCategory.LITERATURE to "អក្សរសាស្ត្រ",
+            SubjectCategory.LITERATURE to "ភាសាខ្មែរ",
             SubjectCategory.HISTORY_CIVICS to "ប្រវត្តិ-ភូមិ-សីលធម៌",
             SubjectCategory.COMPUTER_SCIENCE to "ព័ត៌មានវិទ្យា",
             SubjectCategory.ECONOMICS to "សេដ្ឋកិច្ច",
+            SubjectCategory.HOME_ECONOMICS to "គេហវិទ្យា",
             SubjectCategory.FOREIGN_LANGUAGES to "ភាសាបរទេស"
         ),
         gradeNames = mapOf(
@@ -131,10 +158,10 @@ object AppStrings {
             GradeLevel.UNIVERSITY to "សាកលវិទ្យាល័យ"
         ),
         samplePrompts = listOf(
-            SubjectCategory.MATHEMATICS to "ដោះស្រាយសមីការដឺក្រេទី២៖ 2x² - 5x - 3 = 0 ជាជំហានៗ",
-            SubjectCategory.PHYSICS to "រថយន្តមួយបង្កើនល្បឿនពី 0 ដល់ 20 m/s ក្នុងរយៈពេល 5 វិនាទី។ គណនាសំទុះ និងចម្ងាយចរ។",
-            SubjectCategory.CHEMISTRY to "ថ្លឹងសមីការគីមី៖ Fe + O₂ → Fe₂O₃ និងគណនាម៉ាស Fe₂O₃ បើប្រើ Fe 11.2g",
-            SubjectCategory.LITERATURE to "ជួយរៀបគម្រោងតែងសេចក្តីអត្ថាធិប្បាយអក្សរសាស្ត្រតាមស្តង់ដារបាក់ឌុប"
+            SubjectCategory.MATHEMATICS to "គូររូបធរណីមាត្រ និងពន្យល់ការផ្គុំផ្នែក៖ ត្រីកោណកែង ABC កែងត្រង់ A មាន AB = 6cm, AC = 8cm រក BC និងផ្ទៃក្រឡា",
+            SubjectCategory.LITERATURE to "តែងសេចក្តីប្រភេទពិភាក្សាឱ្យបាន ១០០+ បន្ទាត់ អំពីតួនាទីនៃការអប់រំ និងសីលធម៌យុវជនក្នុងសង្គម",
+            SubjectCategory.HOME_ECONOMICS to "គូរប្លង់ផ្គុំផ្នែកសម្រាប់កាត់ដេរអាវប្រពៃណី ឬប្លង់បន្ទប់គេហវិទ្យា និងពន្យល់ផ្នែកផ្គុំចូលគ្នា",
+            SubjectCategory.PHYSICS to "រថយន្តមួយបង្កើនល្បឿនពី 0 ដល់ 20 m/s ក្នុងរយៈពេល 5 វិនាទី។ គណនាសំទុះ និងចម្ងាយចរ។"
         )
     )
 
@@ -143,7 +170,7 @@ object AppStrings {
         chatPlaceholder = "Ask any subject question or attach a problem...",
         plusMenuTitle = "Add Problem to Solve Immediately",
         takePhoto = "Take a Photo",
-        takePhotoDesc = "Capture homework or whiteboard with camera",
+        takePhotoDesc = "Capture homework, geometry diagram, or notes",
         choosePhoto = "Choose Photo",
         choosePhotoDesc = "Pick an image from your device gallery",
         uploadFile = "Upload File",
@@ -156,16 +183,18 @@ object AppStrings {
         countryAndLanguageTitle = "Country, Curriculum & Global Language",
         searchCountryHint = "Search country (Thailand excluded)...",
         searchLanguageHint = "Search global languages...",
+        searchSubjectHint = "Search subject (Math, Khmer, Home Economics...)",
+        subjectSelectorLabel = "Subject",
         selectGradeLevel = "Education Level",
-        historyTitle = "Solved Homework History",
+        historyTitle = "Saved Chats & Lesson Memory",
         newChat = "New Problem",
         noHistoryYet = "No solved problems saved yet",
         thailandRestrictedTitle = "Thailand Is Not Allowed",
         thailandRestrictedBody = "This app supports global languages and curricula worldwide, but Thailand and Thai language are strictly not allowed or supported.",
         copySolution = "Copy Solution",
         copiedToast = "Solution copied",
-        solvingNow = "Checking local curriculum & solving...",
-        solveImmediatelyPrompt = "Analyze and solve the problem shown in this attached photo or file step by step right away, prioritizing the selected country's local curriculum.",
+        solvingNow = "Checking curriculum, lessons & solving...",
+        solveImmediatelyPrompt = "Analyze and solve the problem shown in this attached photo or file step by step right away, drawing clear geometry/part-fusion diagrams when applicable.",
         explainSimpler = "Explain simpler",
         similarPractice = "Similar practice",
         checkCurriculumFocus = "Curriculum notes",
@@ -176,7 +205,7 @@ object AppStrings {
         clearAttachment = "Remove attachment",
         close = "Close",
         delete = "Delete",
-        settingsTitle = "Settings & Gemini API Key",
+        settingsTitle = "Settings & AI Configuration",
         apiKeyLabel = "Gemini API Key",
         apiKeyHint = "Paste your Gemini API key here (AIza...)",
         getKeyShort = "Get Key",
@@ -184,16 +213,28 @@ object AppStrings {
         pasteKey = "Paste",
         verifyKey = "Verify Key",
         clearKey = "Clear",
+        modelSectionTitle = "Select AI Model (5 Models)",
+        modelSectionSubtitle = "Choose the Gemini model matching your speed, geometry, and long-essay needs",
+        lessonMemoryTitle = "Lesson Files & URL Memory",
+        lessonMemorySubtitle = "Import lesson files or paste a public HTTPS link so the app remembers and answers faster",
+        importLessonFile = "Import Lesson File",
+        lessonUrlHint = "Paste lesson URL (https://...)",
+        installUrlMemory = "Install to Memory",
+        emptyLessonMemory = "No lessons installed in memory yet",
+        essayLengthTitle = "Essay Length (ភាសាខ្មែរ / Writing)",
+        visualBlueprintTitle = "Visual Blueprint Diagram",
+        partFusionTitle = "How Parts Fuse Into the Target Result",
         subjectNames = mapOf(
             SubjectCategory.ALL to "All Subjects",
             SubjectCategory.MATHEMATICS to "Mathematics",
             SubjectCategory.PHYSICS to "Physics",
             SubjectCategory.CHEMISTRY to "Chemistry",
             SubjectCategory.BIOLOGY to "Biology",
-            SubjectCategory.LITERATURE to "Literature",
+            SubjectCategory.LITERATURE to "Literature / ភាសាខ្មែរ",
             SubjectCategory.HISTORY_CIVICS to "History & Civics",
             SubjectCategory.COMPUTER_SCIENCE to "Computer Science",
             SubjectCategory.ECONOMICS to "Economics",
+            SubjectCategory.HOME_ECONOMICS to "Home Economics",
             SubjectCategory.FOREIGN_LANGUAGES to "Languages"
         ),
         gradeNames = mapOf(
@@ -203,10 +244,10 @@ object AppStrings {
             GradeLevel.UNIVERSITY to "University"
         ),
         samplePrompts = listOf(
-            SubjectCategory.MATHEMATICS to "Solve step-by-step: ∫(3x² + 2x - 5) dx from x = 0 to x = 2",
-            SubjectCategory.PHYSICS to "A 4 kg block accelerates at 3 m/s² on a frictionless surface. Find the net force and velocity after 6 s.",
-            SubjectCategory.CHEMISTRY to "Balance and find limiting reactant: 2H₂ + O₂ → 2H₂O with 6g H₂ and 32g O₂",
-            SubjectCategory.COMPUTER_SCIENCE to "Explain Big-O time complexity of Binary Search vs Merge Sort with examples"
+            SubjectCategory.MATHEMATICS to "Draw and solve geometry: Right triangle ABC with AB = 6cm, AC = 8cm, inscribed circle radius & part fusion",
+            SubjectCategory.HOME_ECONOMICS to "Draw a Home Economics sewing pattern or kitchen floor plan and detail how parts fuse together",
+            SubjectCategory.LITERATURE to "Write a structured 100+ line Khmer essay on youth education and civic responsibility",
+            SubjectCategory.PHYSICS to "A 4 kg block accelerates at 3 m/s² on a frictionless surface. Find the net force and velocity after 6 s."
         )
     )
 
@@ -214,7 +255,7 @@ object AppStrings {
         chatPlaceholder = "Posez une question ou joignez un exercice...",
         plusMenuTitle = "Ajouter un exercice à résoudre",
         takePhoto = "Prendre une photo",
-        takePhotoDesc = "Photographier un cahier ou un tableau",
+        takePhotoDesc = "Photographier un cahier ou un schéma",
         choosePhoto = "Choisir une image",
         choosePhotoDesc = "Sélectionner depuis la galerie",
         uploadFile = "Importer un fichier",
@@ -227,15 +268,18 @@ object AppStrings {
         countryAndLanguageTitle = "Pays, programme et langue",
         searchCountryHint = "Rechercher un pays (hors Thaïlande)...",
         searchLanguageHint = "Rechercher une langue...",
+        searchSubjectHint = "Rechercher une matière...",
+        subjectSelectorLabel = "Matière",
         selectGradeLevel = "Niveau scolaire",
-        historyTitle = "Historique des exercices",
+        historyTitle = "Historique & Mémoire",
         newChat = "Nouvel exercice",
         thailandRestrictedTitle = "Thaïlande non autorisée",
         thailandRestrictedBody = "Cette application prend en charge les langues mondiales, à l'exception de la Thaïlande et du thaï qui ne sont pas autorisés.",
         solvingNow = "Analyse du programme et résolution...",
         solveImmediatelyPrompt = "Résolvez immédiatement cet exercice étape par étape selon les priorités du programme du pays sélectionné.",
         explainSimpler = "Expliquer plus simplement",
-        similarPractice = "Exercice similaire"
+        similarPractice = "Exercice similaire",
+        subjectNames = englishStrings.subjectNames + (SubjectCategory.HOME_ECONOMICS to "Économie domestique")
     )
 
     private val vietnameseStrings = englishStrings.copy(
@@ -249,11 +293,12 @@ object AppStrings {
         viewFullCurriculum = "Xem dữ liệu môn học",
         topPrioritiesLabel = "Môn học ưu tiên",
         countryAndLanguageTitle = "Quốc gia, Chương trình & Ngôn ngữ",
-        historyTitle = "Lịch sử giải bài tập",
+        historyTitle = "Lịch sử & Bộ nhớ bài học",
         newChat = "Bài mới",
         thailandRestrictedTitle = "Không hỗ trợ Thái Lan",
         thailandRestrictedBody = "Ứng dụng hỗ trợ ngôn ngữ toàn cầu nhưng không cho phép và không hỗ trợ Thái Lan hoặc tiếng Thái.",
-        solvingNow = "Đang kiểm tra chương trình và giải..."
+        solvingNow = "Đang kiểm tra chương trình và giải...",
+        subjectNames = englishStrings.subjectNames + (SubjectCategory.HOME_ECONOMICS to "Kinh tế gia đình")
     )
 
     private val japaneseStrings = englishStrings.copy(
@@ -266,11 +311,12 @@ object AppStrings {
         curriculumBannerTitle = "各国の教育課程の優先科目",
         viewFullCurriculum = "カリキュラムデータを見る",
         countryAndLanguageTitle = "国・カリキュラム・言語設定",
-        historyTitle = "解答履歴",
+        historyTitle = "解答履歴と学習メモリ",
         newChat = "新しい質問",
         thailandRestrictedTitle = "タイは利用対象外です",
         thailandRestrictedBody = "このアプリは世界中の言語に対応していますが、タイおよびタイ語は利用対象外です。",
-        solvingNow = "現地カリキュラムを確認して解答中..."
+        solvingNow = "現地カリキュラムを確認して解答中...",
+        subjectNames = englishStrings.subjectNames + (SubjectCategory.HOME_ECONOMICS to "家庭科")
     )
 
     private val koreanStrings = englishStrings.copy(
@@ -283,11 +329,12 @@ object AppStrings {
         curriculumBannerTitle = "국가별 교육과정 우선순위",
         viewFullCurriculum = "교육과정 데이터 확인",
         countryAndLanguageTitle = "국가, 교육과정 및 언어",
-        historyTitle = "풀이 기록",
+        historyTitle = "풀이 기록 및 학습 메모리",
         newChat = "새 문제",
         thailandRestrictedTitle = "태국은 지원되지 않습니다",
         thailandRestrictedBody = "이 앱은 전 세계 언어를 지원하지만 태국과 태국어는 허용되지 않습니다.",
-        solvingNow = "현지 교육과정 확인 및 풀이 중..."
+        solvingNow = "현지 교육과정 확인 및 풀이 중...",
+        subjectNames = englishStrings.subjectNames + (SubjectCategory.HOME_ECONOMICS to "가정")
     )
 
     private val chineseStrings = englishStrings.copy(
@@ -300,11 +347,12 @@ object AppStrings {
         curriculumBannerTitle = "当地课程学科优先级",
         viewFullCurriculum = "查看国家课程数据",
         countryAndLanguageTitle = "国家、课程与全球语言",
-        historyTitle = "解题历史",
+        historyTitle = "解题历史与课程记忆",
         newChat = "新题目",
         thailandRestrictedTitle = "不支持泰国地区",
         thailandRestrictedBody = "本应用支持全球多语言与课程，但不允许也不支持泰国及泰语。",
-        solvingNow = "正在结合当地课程标准解答..."
+        solvingNow = "正在结合当地课程标准解答...",
+        subjectNames = englishStrings.subjectNames + (SubjectCategory.HOME_ECONOMICS to "家政")
     )
 
     private val spanishStrings = englishStrings.copy(
@@ -317,10 +365,11 @@ object AppStrings {
         curriculumBannerTitle = "Prioridades del currículo local",
         viewFullCurriculum = "Ver datos curriculares",
         countryAndLanguageTitle = "País, Currículo e Idioma",
-        historyTitle = "Historial de ejercicios",
+        historyTitle = "Historial y Memoria",
         newChat = "Nuevo ejercicio",
         thailandRestrictedTitle = "Tailandia no está permitida",
         thailandRestrictedBody = "Esta aplicación admite idiomas globales en todo el mundo, pero Tailandia y el idioma tailandés no están permitidos.",
-        solvingNow = "Verificando currículo local y resolviendo..."
+        solvingNow = "Verificando currículo local y resolviendo...",
+        subjectNames = englishStrings.subjectNames + (SubjectCategory.HOME_ECONOMICS to "Economía doméstica")
     )
 }

@@ -8,12 +8,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.ai.ApiKeyCheckResult
 import com.example.data.ai.ApiKeySource
 import com.example.data.ai.GeminiApiClient
+import com.example.data.ai.GeminiModelCatalog
 import com.example.data.ai.GetKeyLinkCheckResult
 import com.example.data.ai.MissingGeminiApiKeyException
 import com.example.data.curriculum.AppStrings
 import com.example.data.curriculum.CountryCurriculum
 import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.curriculum.GradeLevel
+import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.LocalizedUiStrings
 import com.example.data.curriculum.RegionPolicy
 import com.example.data.curriculum.SlashCommandHelper
@@ -22,6 +24,8 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.AttachmentStorage
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
+import com.example.data.local.LessonMemoryEntity
+import com.example.data.local.LessonMemoryImporter
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.PreparedAttachment
 import kotlinx.coroutines.CancellationException
@@ -45,6 +49,8 @@ data class SolverUiState(
     val gradeLevel: GradeLevel = GradeLevel.UPPER_SECONDARY,
     val selectedSubject: SubjectCategory = SubjectCategory.ALL,
     val autoSolveOnAttach: Boolean = true,
+    val selectedModelId: String = GeminiModelCatalog.defaultModel.id,
+    val essayLength: KhmerEssayLength = KhmerEssayLength.STANDARD,
     val strings: LocalizedUiStrings = AppStrings.forLanguage("km"),
     val sortedSubjects: List<SubjectCategory> = CurriculumCatalog.sortedSubjectsForCountry(CurriculumCatalog.countries.first()),
     val activeSessionId: Long? = null,
@@ -62,7 +68,10 @@ data class SolverUiState(
     val keyCheckResult: ApiKeyCheckResult? = null,
     val isCheckingKey: Boolean = false,
     val linkCheckResult: GetKeyLinkCheckResult? = null,
-    val isCheckingLink: Boolean = false
+    val isCheckingLink: Boolean = false,
+    val isImportingMemory: Boolean = false,
+    val memoryStatusMessage: String? = null,
+    val memoryErrorMessage: String? = null
 )
 
 class SolverViewModel(application: Application) : AndroidViewModel(application) {
@@ -80,6 +89,9 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<SolverUiState> = _uiState.asStateFlow()
 
     val sessions: StateFlow<List<ChatSessionEntity>> = chatDao.getAllSessions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val lessonMemories: StateFlow<List<LessonMemoryEntity>> = chatDao.getAllLessonMemories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _activeSessionId = MutableStateFlow<Long?>(null)
@@ -107,6 +119,8 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         gradeLevel = prefs.gradeLevel,
                         selectedSubject = prefs.selectedSubject,
                         autoSolveOnAttach = prefs.autoSolveOnAttach,
+                        selectedModelId = prefs.selectedModelId,
+                        essayLength = prefs.essayLength,
                         strings = AppStrings.forLanguage(prefs.languageCode),
                         sortedSubjects = CurriculumCatalog.sortedSubjectsForCountry(country),
                         customGeminiApiKey = prefs.customGeminiApiKey,
@@ -115,6 +129,18 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             }
+        }
+    }
+
+    fun selectModel(modelId: String) {
+        viewModelScope.launch {
+            prefsRepo.updateSelectedModel(modelId)
+        }
+    }
+
+    fun selectEssayLength(length: KhmerEssayLength) {
+        viewModelScope.launch {
+            prefsRepo.updateEssayLength(length)
         }
     }
 
@@ -159,6 +185,87 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
         }
+    }
+
+    fun importLessonFromUrl(rawUrl: String) {
+        val state = _uiState.value
+        if (state.isImportingMemory) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isImportingMemory = true,
+                    memoryErrorMessage = null,
+                    memoryStatusMessage = null
+                )
+            }
+            LessonMemoryImporter.importFromUrl(rawUrl, state.selectedSubject)
+                .onSuccess { entity ->
+                    chatDao.insertLessonMemory(entity)
+                    _uiState.update {
+                        it.copy(
+                            isImportingMemory = false,
+                            memoryStatusMessage = "Installed to memory: ${entity.title}"
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isImportingMemory = false,
+                            memoryErrorMessage = err.localizedMessage ?: "Failed to import lesson URL."
+                        )
+                    }
+                }
+        }
+    }
+
+    fun importLessonFromFileUri(uri: Uri) {
+        val state = _uiState.value
+        if (state.isImportingMemory) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isImportingMemory = true,
+                    memoryErrorMessage = null,
+                    memoryStatusMessage = null
+                )
+            }
+            LessonMemoryImporter.importFromFile(
+                context = getApplication(),
+                uri = uri,
+                subject = state.selectedSubject,
+                customApiKey = state.customGeminiApiKey,
+                modelId = state.selectedModelId,
+                geminiClient = geminiClient
+            )
+                .onSuccess { entity ->
+                    chatDao.insertLessonMemory(entity)
+                    _uiState.update {
+                        it.copy(
+                            isImportingMemory = false,
+                            memoryStatusMessage = "Installed lesson file: ${entity.title}"
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isImportingMemory = false,
+                            memoryErrorMessage = err.localizedMessage ?: "Failed to import lesson file."
+                        )
+                    }
+                }
+        }
+    }
+
+    fun deleteLessonMemory(memoryId: Long) {
+        viewModelScope.launch {
+            chatDao.deleteLessonMemory(memoryId)
+        }
+    }
+
+    fun clearMemoryNotices() {
+        _uiState.update { it.copy(memoryStatusMessage = null, memoryErrorMessage = null) }
     }
 
     fun onInputTextChanged(text: String) {
@@ -353,6 +460,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         val activeGrade = parsedCommand.inferredGradeLevel ?: state.gradeLevel
         val safeCustomSubject = parsedCommand.customSubject
 
+        // NOTE: Never reset state.selectedSubject on send — it remains active inside the chat box!
         activeGenerationJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -367,6 +475,13 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val sessionId = ensureSession(effectivePrompt, state)
                 val history = chatDao.getMessagesForSessionOnce(sessionId)
+                val allMemories = chatDao.getAllLessonMemoriesOnce()
+                val relevantMemories = LessonMemoryImporter.selectRelevantMemoriesForPrompt(
+                    allMemories = allMemories,
+                    selectedSubject = state.selectedSubject,
+                    query = parsedCommand.cleanPrompt
+                )
+                val memoryContext = LessonMemoryImporter.formatMemoriesForSystemPrompt(relevantMemories)
 
                 val userMessage = ChatMessageEntity(
                     sessionId = sessionId,
@@ -383,11 +498,13 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 val subjectTitle = safeCustomSubject
                     ?: (state.strings.subjectNames[state.selectedSubject] ?: state.selectedSubject.name)
                 val levelSuffix = parsedCommand.levelLabel?.let { " • $it" }.orEmpty()
-                val badge = "${state.country.flagEmoji} $countryName • $subjectTitle$levelSuffix"
+                val modelShort = GeminiModelCatalog.findById(state.selectedModelId).displayName
+                val badge = "${state.country.flagEmoji} $countryName • $subjectTitle$levelSuffix • $modelShort"
 
                 var finalText = ""
                 geminiClient.streamSolveProblem(
                     customApiKey = state.customGeminiApiKey,
+                    modelId = state.selectedModelId,
                     history = history,
                     userText = parsedCommand.cleanPrompt,
                     attachmentPath = attachment?.localPath,
@@ -398,6 +515,8 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     languageCode = state.languageCode,
                     gradeLevel = activeGrade,
                     selectedSubject = state.selectedSubject,
+                    essayLength = state.essayLength,
+                    lessonMemoryContext = memoryContext,
                     explicitLevelLabel = parsedCommand.levelLabel,
                     customSubjectOverride = safeCustomSubject
                 ).collect { partial ->
@@ -457,6 +576,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val result = geminiClient.fetchCountryCurriculumAnalysis(
                     customApiKey = state.customGeminiApiKey,
+                    modelId = state.selectedModelId,
                     country = state.country,
                     customCountryName = state.customCountryName,
                     gradeLevel = state.gradeLevel,

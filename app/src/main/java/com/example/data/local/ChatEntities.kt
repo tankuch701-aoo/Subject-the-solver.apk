@@ -40,3 +40,14 @@ data class ChatMessageEntity(
     val isError: Boolean = false,
     val timestamp: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "lesson_memories")
+data class LessonMemoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val sourceType: String, // "file" or "url"
+    val sourceRef: String,
+    val subjectId: String,
+    val extractedText: String,
+    val createdAt: Long = System.currentTimeMillis()
+)

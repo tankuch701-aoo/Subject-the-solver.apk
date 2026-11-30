@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.ai.GeminiModelCatalog
 import com.example.data.curriculum.GradeLevel
+import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.RegionPolicy
 import com.example.data.curriculum.SubjectCategory
 import kotlinx.coroutines.flow.Flow
@@ -22,7 +24,9 @@ data class UserPreferences(
     val gradeLevel: GradeLevel,
     val selectedSubject: SubjectCategory,
     val autoSolveOnAttach: Boolean,
-    val customGeminiApiKey: String
+    val customGeminiApiKey: String,
+    val selectedModelId: String,
+    val essayLength: KhmerEssayLength
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -34,6 +38,8 @@ class PreferencesRepository(private val context: Context) {
         val SELECTED_SUBJECT = stringPreferencesKey("selected_subject")
         val AUTO_SOLVE_ON_ATTACH = booleanPreferencesKey("auto_solve_on_attach")
         val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
+        val SELECTED_MODEL_ID = stringPreferencesKey("selected_model_id")
+        val ESSAY_LENGTH = stringPreferencesKey("khmer_essay_length")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -54,6 +60,8 @@ class PreferencesRepository(private val context: Context) {
         val autoSolve = prefs[Keys.AUTO_SOLVE_ON_ATTACH] ?: true
         val rawStoredApiKey = prefs[Keys.CUSTOM_GEMINI_API_KEY]?.trim().orEmpty()
         val customApiKey = ApiKeyCrypto.decrypt(rawStoredApiKey)
+        val modelId = GeminiModelCatalog.findById(prefs[Keys.SELECTED_MODEL_ID]).id
+        val essayLength = KhmerEssayLength.fromId(prefs[Keys.ESSAY_LENGTH])
 
         UserPreferences(
             countryCode = safeCountry,
@@ -62,7 +70,9 @@ class PreferencesRepository(private val context: Context) {
             gradeLevel = grade,
             selectedSubject = subject,
             autoSolveOnAttach = autoSolve,
-            customGeminiApiKey = customApiKey
+            customGeminiApiKey = customApiKey,
+            selectedModelId = modelId,
+            essayLength = essayLength
         )
     }
 
@@ -115,6 +125,19 @@ class PreferencesRepository(private val context: Context) {
             } else {
                 prefs[Keys.CUSTOM_GEMINI_API_KEY] = ApiKeyCrypto.encrypt(trimmed)
             }
+        }
+    }
+
+    suspend fun updateSelectedModel(modelId: String) {
+        val safeModel = GeminiModelCatalog.findById(modelId).id
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SELECTED_MODEL_ID] = safeModel
+        }
+    }
+
+    suspend fun updateEssayLength(length: KhmerEssayLength) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ESSAY_LENGTH] = length.id
         }
     }
 }

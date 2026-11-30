@@ -1,14 +1,20 @@
 package com.example
 
+import com.example.data.ai.GeminiModelCatalog
 import com.example.data.curriculum.AppStrings
 import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.curriculum.GradeLevel
+import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.KhmerOutputSanitizer
 import com.example.data.curriculum.RegionPolicy
 import com.example.data.curriculum.SlashCommandHelper
 import com.example.data.curriculum.SubjectCategory
+import com.example.data.curriculum.VisualBlueprintParser
+import com.example.data.local.LessonMemoryEntity
+import com.example.data.local.LessonMemoryImporter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,20 +54,100 @@ class CurriculumAndPolicyTest {
     }
 
     @Test
-    fun cambodiaCurriculumPrioritizesStemAndKhmerLiterature() {
+    fun cambodiaCurriculumIncludesKhmerRenameAndHomeEconomics() {
         val kh = CurriculumCatalog.findCountryByCode("KH")!!
         val sorted = CurriculumCatalog.sortedSubjectsForCountry(kh)
         assertEquals(SubjectCategory.ALL, sorted[0])
         assertEquals(SubjectCategory.MATHEMATICS, sorted[1])
         assertEquals(SubjectCategory.LITERATURE, sorted[2])
         assertEquals(SubjectCategory.PHYSICS, sorted[3])
+        assertTrue(sorted.contains(SubjectCategory.HOME_ECONOMICS))
+
+        val khLit = kh.prioritizedSubjects.first { it.subject == SubjectCategory.LITERATURE }
+        assertEquals("ភាសាខ្មែរ", khLit.localSubjectTitle)
+
+        val khHomeEcon = kh.prioritizedSubjects.first { it.subject == SubjectCategory.HOME_ECONOMICS }
+        assertEquals("គេហវិទ្យា", khHomeEcon.localSubjectTitle)
     }
 
     @Test
-    fun appStringsProvideLocalizedTitles() {
-        assertEquals("ដោះស្រាយលំហាត់", AppStrings.forLanguage("km").appTitle)
-        assertEquals("ដោះស្រាយលំហាត់", AppStrings.forLanguage("en").appTitle)
+    fun appStringsProvideLocalizedTitlesAndNewSubjects() {
+        val kmStrings = AppStrings.forLanguage("km")
+        val enStrings = AppStrings.forLanguage("en")
+        assertEquals("ដោះស្រាយលំហាត់", kmStrings.appTitle)
+        assertEquals("ដោះស្រាយលំហាត់", enStrings.appTitle)
+        assertEquals("ភាសាខ្មែរ", kmStrings.subjectNames[SubjectCategory.LITERATURE])
+        assertEquals("គេហវិទ្យា", kmStrings.subjectNames[SubjectCategory.HOME_ECONOMICS])
+        assertEquals("Home Economics", enStrings.subjectNames[SubjectCategory.HOME_ECONOMICS])
         assertTrue(AppStrings.forLanguage("fr").takePhoto.contains("photo", ignoreCase = true))
+    }
+
+    @Test
+    fun modelCatalogProvidesFiveDistinctModels() {
+        assertEquals(5, GeminiModelCatalog.models.size)
+        assertEquals(5, GeminiModelCatalog.models.map { it.id }.toSet().size)
+        assertTrue(GeminiModelCatalog.models.any { it.id == "gemini-2.5-pro" })
+        assertTrue(GeminiModelCatalog.models.any { it.id == "gemini-2.5-flash" })
+    }
+
+    @Test
+    fun essayLengthsSupportHundredLinesToFivePages() {
+        assertEquals(KhmerEssayLength.LINES_100, KhmerEssayLength.fromId("lines_100"))
+        assertEquals(KhmerEssayLength.PAGES_5, KhmerEssayLength.fromId("pages_5"))
+        assertTrue(KhmerEssayLength.LINES_100.labelKm.contains("១០០"))
+        assertTrue(KhmerEssayLength.PAGES_5.labelKm.contains("៥ ទំព័រ"))
+    }
+
+    @Test
+    fun visualBlueprintParsesGeometryAndFusionWithoutDisallowedSigns() {
+        val raw = """
+            [VISUAL_BLUEPRINT]
+            TITLE: ត្រីកោណកែង ABC
+            MODE: geometry
+            LINE: A(20,80) -> B(20,25) | AB=6cm | maroon
+            LINE: B(20,25) -> C(80,80) | BC=10cm | gold
+            CIRCLE: (50,55) r=18 | O | teal
+            POINT: A(20,80) | A
+            FUSION: ផ្គុំជ្រុង AB និង AC ត្រង់កែង A រួចភ្ជាប់អ៊ីប៉ូតេនុស BC
+            [/VISUAL_BLUEPRINT]
+            ១. ដំណោះស្រាយ៖ BC = 10cm
+        """.trimIndent()
+
+        val sanitized = KhmerOutputSanitizer.sanitizeIfKhmer(raw, "KH", "km")
+        assertFalse(KhmerOutputSanitizer.containsDisallowedSigns(sanitized))
+
+        val parsed = VisualBlueprintParser.parse(sanitized)
+        assertNotNull(parsed.blueprint)
+        val bp = parsed.blueprint!!
+        assertEquals("ត្រីកោណកែង ABC", bp.title)
+        assertEquals(2, bp.lines.size)
+        assertEquals(1, bp.circles.size)
+        assertEquals(1, bp.points.size)
+        assertEquals(1, bp.fusionSteps.size)
+        assertEquals("១. ដំណោះស្រាយ៖ BC = 10cm", parsed.textWithoutBlueprint)
+    }
+
+    @Test
+    fun lessonMemoryValidatesUrlsAndRetrievesRelevantNotes() {
+        assertTrue(LessonMemoryImporter.validatePublicHttpsUrl("https://example.org/lesson-1").isSuccess)
+        assertTrue(LessonMemoryImporter.validatePublicHttpsUrl("http://example.org/insecure").isFailure)
+        assertTrue(LessonMemoryImporter.validatePublicHttpsUrl("https://127.0.0.1/secret").isFailure)
+        assertTrue(LessonMemoryImporter.validatePublicHttpsUrl("https://192.168.1.10/notes").isFailure)
+        assertTrue(LessonMemoryImporter.validatePublicHttpsUrl("https://thailand-school.org/math").isFailure)
+
+        val (title, text) = LessonMemoryImporter.extractTitleAndTextFromHtml(
+            "<html><head><title>Khmer Geometry</title></head><body><h1>Pythagoras</h1><p>a² + b² = c²</p></body></html>",
+            "fallback"
+        )
+        assertEquals("Khmer Geometry", title)
+        assertTrue(text.contains("a² + b² = c²"))
+
+        val memories = listOf(
+            LessonMemoryEntity(1, "Home Econ Sewing", "file", "sew.txt", SubjectCategory.HOME_ECONOMICS.id, "Cut sleeve pattern and fuse collar piece"),
+            LessonMemoryEntity(2, "Triangles", "url", "https://example.org/tri", SubjectCategory.MATHEMATICS.id, "Right triangle area formula and hypotenuse")
+        )
+        val ranked = LessonMemoryImporter.selectRelevantMemoriesForPrompt(memories, SubjectCategory.MATHEMATICS, "find triangle area")
+        assertEquals("Triangles", ranked.first().title)
     }
 
     @Test
@@ -88,25 +174,21 @@ class CurriculumAndPolicyTest {
         assertTrue(khCommands.any { it.label == "/ថ្នាក់ទី៩" })
         assertTrue(khCommands.any { it.insertText == "/custom:(" })
 
-        // Filtering "/12" matches Khmer "/ថ្នាក់ទី១២"
         val filteredKh = SlashCommandHelper.filterCommands(khCommands, "/12")
         assertTrue(filteredKh.any { it.id == "kh_g12" })
 
-        // Global country builds /level 1..12 and /custom:(subject)
         val jp = CurriculumCatalog.findCountryByCode("JP")!!
         val globalCommands = SlashCommandHelper.buildCommandsForContext(jp, "en")
         assertTrue(globalCommands.any { it.label == "/level 1" })
         assertTrue(globalCommands.any { it.label == "/level 12" })
         assertTrue(globalCommands.any { it.label == "/custom:(subject)" })
 
-        // Parse Khmer grade + custom subject
         val parsedKh = SlashCommandHelper.parseSlashCommands("/ថ្នាក់ទី១២ /custom:(រូបវិទ្យា) គណនាកម្លាំង F")
         assertEquals("រូបវិទ្យា", parsedKh.customSubject)
         assertEquals(GradeLevel.UPPER_SECONDARY, parsedKh.inferredGradeLevel)
         assertTrue(parsedKh.levelLabel!!.contains("ថ្នាក់ទី១២"))
         assertEquals("គណនាកម្លាំង F", parsedKh.cleanPrompt)
 
-        // Parse global level + custom subject
         val parsedGlobal = SlashCommandHelper.parseSlashCommands("/level 1 /custom:(Arithmetic) 5 + 7 = ?")
         assertEquals("Arithmetic", parsedGlobal.customSubject)
         assertEquals(GradeLevel.PRIMARY, parsedGlobal.inferredGradeLevel)

@@ -31,4 +31,19 @@ interface ChatDao {
 
     @Query("DELETE FROM chat_sessions WHERE id = :sessionId")
     suspend fun deleteSessionById(sessionId: Long)
+
+    @Query("SELECT * FROM lesson_memories ORDER BY createdAt DESC")
+    fun getAllLessonMemories(): Flow<List<LessonMemoryEntity>>
+
+    @Query("SELECT * FROM lesson_memories ORDER BY createdAt DESC")
+    suspend fun getAllLessonMemoriesOnce(): List<LessonMemoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLessonMemory(memory: LessonMemoryEntity): Long
+
+    @Query("DELETE FROM lesson_memories WHERE id = :memoryId")
+    suspend fun deleteLessonMemory(memoryId: Long)
+
+    @Query("DELETE FROM lesson_memories")
+    suspend fun clearAllLessonMemories()
 }

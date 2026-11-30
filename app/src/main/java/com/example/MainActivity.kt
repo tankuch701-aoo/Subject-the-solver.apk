@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val messages by viewModel.messages.collectAsStateWithLifecycle()
             val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+            val lessonMemories by viewModel.lessonMemories.collectAsStateWithLifecycle()
 
             var pendingCameraFile by remember { mutableStateOf<File?>(null) }
 
@@ -86,15 +87,24 @@ class MainActivity : ComponentActivity() {
                 uri?.let { viewModel.onUriPicked(it) }
             }
 
+            val lessonFilePickerLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                uri?.let { viewModel.importLessonFromFileUri(it) }
+            }
+
             HomeworkSolverTheme {
                 SolverScreen(
                     uiState = uiState,
                     messages = messages,
                     sessions = sessions,
+                    lessonMemories = lessonMemories,
                     onInputChanged = viewModel::onInputTextChanged,
                     onSendMessage = { viewModel.sendMessage() },
                     onQuickPromptClick = { prompt -> viewModel.sendMessage(overridePrompt = prompt) },
                     onSubjectSelected = viewModel::selectSubject,
+                    onModelSelected = viewModel::selectModel,
+                    onEssayLengthSelected = viewModel::selectEssayLength,
                     onCountrySelected = viewModel::selectCountry,
                     onCustomCountrySelected = viewModel::selectCustomCountry,
                     onLanguageSelected = viewModel::selectLanguage,
@@ -137,6 +147,15 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     },
+                    onImportLessonFileClick = {
+                        runCatching {
+                            lessonFilePickerLauncher.launch(
+                                arrayOf("text/*", "application/pdf", "image/*")
+                            )
+                        }
+                    },
+                    onImportLessonUrlClick = viewModel::importLessonFromUrl,
+                    onDeleteLessonMemory = viewModel::deleteLessonMemory,
                     onNewChat = viewModel::startNewSession,
                     onOpenSession = viewModel::openSession,
                     onDeleteSession = viewModel::deleteSession,

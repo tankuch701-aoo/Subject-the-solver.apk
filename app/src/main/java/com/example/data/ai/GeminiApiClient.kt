@@ -6,6 +6,7 @@ import com.example.BuildConfig
 import com.example.data.curriculum.CountryCurriculum
 import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.curriculum.GradeLevel
+import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.KhmerOutputSanitizer
 import com.example.data.curriculum.SubjectCategory
 import com.example.data.local.ChatMessageEntity
@@ -77,9 +78,7 @@ class GeminiApiClient {
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
-
-    private val primaryModel = "gemini-3.5-flash"
-    private val fallbackModel = "gemini-2.5-flash"
+    private val defaultFallbackModel = "gemini-2.5-flash"
 
     companion object {
         private const val TAG = "GeminiApiClient"
@@ -190,8 +189,53 @@ class GeminiApiClient {
         }
     }
 
+    suspend fun extractLessonMemoryFromFile(
+        customApiKey: String,
+        modelId: String,
+        file: File,
+        mimeType: String,
+        displayName: String
+    ): String = withContext(Dispatchers.IO) {
+        val effectiveKey = resolveEffectiveApiKey(customApiKey)
+        if (effectiveKey.isEmpty()) throw MissingGeminiApiKeyException()
+        if (!file.exists() || !file.isFile || file.length() == 0L) return@withContext ""
+
+        val bytes = file.readBytes()
+        val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+
+        val root = JSONObject().apply {
+            put("contents", JSONArray().apply {
+                put(JSONObject().apply {
+                    put("role", "user")
+                    put("parts", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("inline_data", JSONObject().apply {
+                                put("mime_type", mimeType)
+                                put("data", b64)
+                            })
+                        })
+                        put(
+                            JSONObject().put(
+                                "text",
+                                "Extract all key study notes, formulas, definitions, grammar rules, examples, and facts from this lesson file ($displayName) clearly and thoroughly so the student can ask follow-up questions later. Do not use '*', '#', '{', or '}'."
+                            )
+                        )
+                    })
+                })
+            })
+            put("generationConfig", JSONObject().apply {
+                put("temperature", 0.2)
+                put("maxOutputTokens", 8192)
+            })
+        }
+
+        val raw = executeUnaryWithFallback(effectiveKey, GeminiModelCatalog.findById(modelId).id, root.toString())
+        KhmerOutputSanitizer.sanitize(raw)
+    }
+
     fun streamSolveProblem(
         customApiKey: String,
+        modelId: String,
         history: List<ChatMessageEntity>,
         userText: String,
         attachmentPath: String?,
@@ -202,6 +246,8 @@ class GeminiApiClient {
         languageCode: String,
         gradeLevel: GradeLevel,
         selectedSubject: SubjectCategory,
+        essayLength: KhmerEssayLength,
+        lessonMemoryContext: String,
         explicitLevelLabel: String? = null,
         customSubjectOverride: String? = null
     ): Flow<String> = flow {
@@ -210,12 +256,16 @@ class GeminiApiClient {
             throw MissingGeminiApiKeyException()
         }
 
+        val activeModel = GeminiModelCatalog.findById(modelId).id
         val systemInstruction = buildSolverSystemInstruction(
             country = country,
             customCountryName = customCountryName,
             languageCode = languageCode,
             gradeLevel = gradeLevel,
             selectedSubject = selectedSubject,
+            essayLength = essayLength,
+            lessonMemoryContext = lessonMemoryContext,
+            userPrompt = userText,
             explicitLevelLabel = explicitLevelLabel,
             customSubjectOverride = customSubjectOverride
         )
@@ -229,7 +279,7 @@ class GeminiApiClient {
             attachmentName = attachmentName
         )
 
-        val response = executeStreamWithFallback(effectiveKey, requestPayload)
+        val response = executeStreamWithFallback(effectiveKey, activeModel, requestPayload)
         response.use { res ->
             val body = res.body ?: throw GeminiApiException(res.code, "Empty response body from Gemini API.")
             val reader = body.byteStream().bufferedReader(Charsets.UTF_8)
@@ -262,6 +312,7 @@ class GeminiApiClient {
 
     suspend fun fetchCountryCurriculumAnalysis(
         customApiKey: String,
+        modelId: String,
         country: CountryCurriculum,
         customCountryName: String?,
         gradeLevel: GradeLevel,
@@ -301,24 +352,31 @@ class GeminiApiClient {
         }.toString()
 
         try {
-            val raw = executeUnaryWithFallback(effectiveKey, bodyJson)
+            val activeModel = GeminiModelCatalog.findById(modelId).id
+            val raw = executeUnaryWithFallback(effectiveKey, activeModel, bodyJson)
             KhmerOutputSanitizer.sanitizeIfKhmer(raw, country.countryCode, languageCode)
         } catch (e: CancellationException) {
             throw e
         }
     }
 
-    private fun executeStreamWithFallback(apiKey: String, payloadJson: String): okhttp3.Response {
-        val primaryResp = callStreamEndpoint(apiKey, primaryModel, payloadJson)
+    private fun executeStreamWithFallback(
+        apiKey: String,
+        preferredModel: String,
+        payloadJson: String
+    ): okhttp3.Response {
+        val primaryResp = callStreamEndpoint(apiKey, preferredModel, payloadJson)
         if (primaryResp.isSuccessful) return primaryResp
 
         val code = primaryResp.code
         val errBody = primaryResp.body?.string().orEmpty()
         primaryResp.close()
 
-        if (code == 404 || (code == 400 && errBody.contains("not found", ignoreCase = true))) {
-            Log.w(TAG, "Primary model $primaryModel unavailable ($code), falling back to $fallbackModel")
-            val fallbackResp = callStreamEndpoint(apiKey, fallbackModel, payloadJson)
+        if (preferredModel != defaultFallbackModel &&
+            (code == 404 || (code == 400 && errBody.contains("not found", ignoreCase = true)))
+        ) {
+            Log.w(TAG, "Preferred model $preferredModel unavailable ($code), falling back to $defaultFallbackModel")
+            val fallbackResp = callStreamEndpoint(apiKey, defaultFallbackModel, payloadJson)
             if (fallbackResp.isSuccessful) return fallbackResp
             val fbCode = fallbackResp.code
             val fbErr = parseApiErrorMessage(fallbackResp.body?.string().orEmpty(), fbCode)
@@ -329,8 +387,12 @@ class GeminiApiClient {
         throw GeminiApiException(code, parseApiErrorMessage(errBody, code))
     }
 
-    private fun executeUnaryWithFallback(apiKey: String, payloadJson: String): String {
-        val primaryResp = callUnaryEndpoint(apiKey, primaryModel, payloadJson)
+    private fun executeUnaryWithFallback(
+        apiKey: String,
+        preferredModel: String,
+        payloadJson: String
+    ): String {
+        val primaryResp = callUnaryEndpoint(apiKey, preferredModel, payloadJson)
         if (primaryResp.isSuccessful) {
             val raw = primaryResp.body?.string().orEmpty()
             primaryResp.close()
@@ -340,8 +402,10 @@ class GeminiApiClient {
         val errBody = primaryResp.body?.string().orEmpty()
         primaryResp.close()
 
-        if (code == 404 || (code == 400 && errBody.contains("not found", ignoreCase = true))) {
-            val fallbackResp = callUnaryEndpoint(apiKey, fallbackModel, payloadJson)
+        if (preferredModel != defaultFallbackModel &&
+            (code == 404 || (code == 400 && errBody.contains("not found", ignoreCase = true)))
+        ) {
+            val fallbackResp = callUnaryEndpoint(apiKey, defaultFallbackModel, payloadJson)
             if (fallbackResp.isSuccessful) {
                 val raw = fallbackResp.body?.string().orEmpty()
                 fallbackResp.close()
@@ -388,6 +452,9 @@ class GeminiApiClient {
         languageCode: String,
         gradeLevel: GradeLevel,
         selectedSubject: SubjectCategory,
+        essayLength: KhmerEssayLength,
+        lessonMemoryContext: String,
+        userPrompt: String,
         explicitLevelLabel: String? = null,
         customSubjectOverride: String? = null
     ): String {
@@ -418,6 +485,60 @@ class GeminiApiClient {
             ""
         }
 
+        val isMathOrHomeEcon = selectedSubject == SubjectCategory.MATHEMATICS ||
+            selectedSubject == SubjectCategory.HOME_ECONOMICS ||
+            userPrompt.contains("ធរណីមាត្រ") ||
+            userPrompt.contains("គណិត") ||
+            userPrompt.contains("គេហវិទ្យា") ||
+            userPrompt.contains("geometry", ignoreCase = true) ||
+            userPrompt.contains("home economics", ignoreCase = true) ||
+            userPrompt.contains("draw", ignoreCase = true) ||
+            userPrompt.contains("គូរ") ||
+            userPrompt.contains("ផ្គុំ")
+
+        val visualAbilityRule = if (isMathOrHomeEcon) {
+            """
+            SPECIAL VISUAL & PART-FUSION ABILITY FOR MATHEMATICS (ធរណីមាត្រ) & HOME ECONOMICS (គេហវិទ្យា):
+            - Whenever the problem involves geometry (ធរណីមាត្រ), diagrams, sewing patterns, floor/kitchen layouts, crafts, or Home Economics (គេហវិទ្យា) visual design/cooking assembly, OR when the user attaches a picture:
+              1. Carefully analyze every geometric shape, angle, length, or component inside the picture.
+              2. Include a clean [VISUAL_BLUEPRINT]...[/VISUAL_BLUEPRINT] block at the very top of your response using coordinates in 0..100 x 0..100 so the app draws the diagram directly on screen and explains how the parts fuse together into the target picture:
+                 [VISUAL_BLUEPRINT]
+                 TITLE: Short diagram title
+                 MODE: geometry or home_economics
+                 LINE: A(20,80) -> B(20,25) | AB=6cm | maroon
+                 RECT: (15,20) w=30 h=20 | Part A | teal
+                 CIRCLE: (50,55) r=18 | Circle O | gold
+                 POINT: A(20,80) | A
+                 FUSION: Clear step explaining which parts connect/fuse together and how to form the final picture
+                 [/VISUAL_BLUEPRINT]
+              3. IMPORTANT: Inside [VISUAL_BLUEPRINT], only use color names from: maroon, gold, teal, indigo, coral. NEVER use '*', '#', '{', or '}' anywhere inside or outside the blueprint!
+            """.trimIndent()
+        } else {
+            ""
+        }
+
+        val isKhmerLiteratureEssay = selectedSubject == SubjectCategory.LITERATURE ||
+            userPrompt.contains("តែងសេចក្តី") ||
+            userPrompt.contains("ភាសាខ្មែរ") ||
+            userPrompt.contains("essay", ignoreCase = true) ||
+            userPrompt.contains("បន្ទាត់") ||
+            userPrompt.contains("ទំព័រ")
+
+        val essayWritingRule = if (isKhmerLiteratureEssay) {
+            """
+            KHMER LITERATURE / ភាសាខ្មែរ & LONG-FORM តែងសេចក្តី RULES:
+            - Treat ភាសាខ្មែរ (especially តែងសេចក្តី ពន្យល់ / ពិភាក្សា / ប្រៀបធៀប) as a rigorous high-level national exam subject.
+            - Target Essay Length Setting: ${essayLength.labelEn} (${essayLength.promptGuidance}).
+            - If the user asks in their prompt for a specific length (such as 100 lines / ១០០ បន្ទាត់, 1 page / ១ ទំព័រ, or 5 pages / ៥ ទំព័រ), honor that requested length completely without cutting short or summarizing away paragraphs!
+            - Structure Khmer តែងសេចក្តី authentically following MoEYS grading criteria:
+              ១. សេចក្តីផ្តើម (លំនាំបញ្ហា ចំណូលបញ្ហា ចំណោទបញ្ហា)
+              ២. តួសេចក្តី (ឃ្លាភ្ជាប់សេចក្តី ពន្យល់ពាក្យគន្លឹះ ពន្យល់ន័យទូទៅ បកស្រាយលម្អិតជាមួយឧទាហរណ៍អក្សរសិល្ប៍ និងសង្គមជាក់ស្តែង ចំណុចស្រប-ផ្ទុយ-សំយោគតាមប្រភេទប្រធានបទ)
+              ៣. សេចក្តីបញ្ចប់ (វាយតម្លៃបញ្ហា មតិរួមផ្ទាល់ខ្លួន និងទស្សនៈបួងសួងអនាគត)
+            """.trimIndent()
+        } else {
+            ""
+        }
+
         return """
             You are "ដោះស្រាយលំហាត់" (Global Curriculum AI Homework Solver), an expert multilingual tutor covering ALL academic subjects worldwide.
 
@@ -431,17 +552,19 @@ class GeminiApiClient {
             - Local Subject Priority Ranking:
             $prioritiesSummary
             $cambodiaKhmerRule
-
+            $visualAbilityRule
+            $essayWritingRule
+            ${if (lessonMemoryContext.isNotBlank()) "\n$lessonMemoryContext\n" else ""}
             LANGUAGE & REGION POLICY (STRICT):
             1. Respond primarily in $langLabel, matching the user's language if they write in another allowed global language.
             2. Thailand and the Thai language are STRICTLY NOT ALLOWED in this application. Never use Thai script/language, never translate into Thai, and never provide Thailand-specific curriculum advice. If a user asks for Thailand or Thai translation, politely decline and offer support for any other global language or country curriculum instead.
 
             SOLVING RULES:
-            1. Solve EVERY subject accurately (Mathematics, Physics, Chemistry, Biology, Literature, History, Civics, Computer Science, Economics, Languages).
-            2. Cross-check the detected subject against the student's Country Curriculum Data above so you prioritize local exam methods, required formulas, unit standards, and grading rigor.
-            3. Begin your answer with a concise 1-line curriculum header in the response language showing: Detected Subject + Local Curriculum Priority (e.g., matching ${country.examSystem}).
+            1. Solve EVERY subject accurately (Mathematics, Physics, Chemistry, Biology, Literature / ភាសាខ្មែរ, History & Civics, Computer Science, Economics, Home Economics / គេហវិទ្យា, Languages).
+            2. Cross-check the detected subject against the student's Country Curriculum Data above and any Imported Lesson Memory so answers match the exact class curriculum fast.
+            3. Begin your answer with a concise 1-line curriculum header showing Detected Subject + Local Curriculum Priority (after [VISUAL_BLUEPRINT] if included).
             4. Give an immediate, clear, step-by-step solution with formulas, substitutions, reasoning, and a clearly highlighted Final Answer.
-            5. If the user uploads an image, handwritten problem, or PDF/document, read every visible equation, diagram, or question carefully and solve it immediately.
+            5. If the user uploads an image, handwritten problem, or PDF/document, read every visible equation, shape, label, or question carefully and solve it immediately.
         """.trimIndent()
     }
 
@@ -527,6 +650,7 @@ class GeminiApiClient {
         root.put("contents", contents)
         root.put("generationConfig", JSONObject().apply {
             put("temperature", 0.3)
+            put("maxOutputTokens", 32768)
         })
 
         return root.toString()

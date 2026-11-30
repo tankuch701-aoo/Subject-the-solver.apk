@@ -2,36 +2,38 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Primary Academic Navy & Ink
-val DeepNavy = Color(0xFF15325B)
-val NavyContainer = Color(0xFFD9E5F7)
-val OnNavyContainer = Color(0xFF0A1D3B)
+// Primary Angkor Royal Maroon & Heritage Crimson (aligned with Khmer logo #340611)
+val AngkorMaroon = Color(0xFF6E142B)
+val AngkorLogoDeep = Color(0xFF340611)
+val MaroonContainer = Color(0xFFFADDE4)
+val OnMaroonContainer = Color(0xFF3D0614)
 
-// Secondary Scholarly Teal
-val ScholarTeal = Color(0xFF0D9488)
-val TealContainer = Color(0xFFCCFBF1)
-val OnTealContainer = Color(0xFF042F2E)
+// Secondary Kbach Antique Gold
+val KbachGold = Color(0xFFA87412)
+val KbachGoldBright = Color(0xFFE0B446)
+val GoldContainer = Color(0xFFFBE9C3)
+val OnGoldContainer = Color(0xFF3D2700)
 
-// Tertiary Warm Amber Spark
-val AmberSpark = Color(0xFFD97706)
-val AmberContainer = Color(0xFFFEF3C7)
-val OnAmberContainer = Color(0xFF451A03)
+// Tertiary Temple Peacock Teal
+val TempleTeal = Color(0xFF0E6E69)
+val TempleTealContainer = Color(0xFFC8F1ED)
+val OnTempleTealContainer = Color(0xFF032B29)
 
-// Light Surfaces
-val WarmAlabaster = Color(0xFFF6F8FC)
-val CardWhite = Color(0xFFFFFFFF)
-val SoftSlateSurface = Color(0xFFEDF1F8)
-val InkPrimary = Color(0xFF0F172A)
-val InkSecondary = Color(0xFF475569)
-val OutlineSubtle = Color(0xFFCBD5E1)
+// Light Palm-Leaf Parchment Surfaces
+val PalmParchment = Color(0xFFFBF7EE)
+val CardIvory = Color(0xFFFFFFFF)
+val SoftSandSurface = Color(0xFFF3ECE0)
+val InkPrimary = Color(0xFF1F1417)
+val InkSecondary = Color(0xFF5D4C50)
+val OutlineSubtle = Color(0xFFD9CBB8)
 
-// Dark Surfaces
-val DarkMidnight = Color(0xFF0C1420)
-val DarkCard = Color(0xFF152033)
-val DarkSurfaceVariant = Color(0xFF1E2D45)
-val DarkInkPrimary = Color(0xFFF1F5F9)
-val DarkInkSecondary = Color(0xFF94A3B8)
-val DarkOutline = Color(0xFF334155)
+// Dark Angkor Temple Night Surfaces
+val DarkTempleNight = Color(0xFF13080C)
+val DarkTempleCard = Color(0xFF1F0F15)
+val DarkSurfaceVariant = Color(0xFF2E1821)
+val DarkInkPrimary = Color(0xFFF7EFE7)
+val DarkInkSecondary = Color(0xFFCBB9B2)
+val DarkOutline = Color(0xFF52353E)
 
 // Status
 val ErrorRed = Color(0xFFDC2626)

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -31,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.curriculum.LocalizedUiStrings
+import com.example.data.curriculum.VisualBlueprintParser
 import com.example.data.local.ChatMessageEntity
 import java.io.File
 
@@ -135,6 +136,8 @@ fun AssistantMessageBubble(
     onFollowUpClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val parsed = remember(text) { VisualBlueprintParser.parse(text) }
+
     val containerColor = if (isError) {
         MaterialTheme.colorScheme.errorContainer
     } else {
@@ -191,7 +194,7 @@ fun AssistantMessageBubble(
                     }
                     if (!curriculumBadge.isNullOrBlank() && !isError) {
                         Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Row(
@@ -219,7 +222,7 @@ fun AssistantMessageBubble(
 
                 if (!isStreaming && !isError && text.isNotBlank()) {
                     IconButton(
-                        onClick = { onCopyClick(text) },
+                        onClick = { onCopyClick(parsed.textWithoutBlueprint.ifBlank { text }) },
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
@@ -245,7 +248,15 @@ fun AssistantMessageBubble(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                FormattedSolutionText(rawText = text)
+                parsed.blueprint?.let { blueprint ->
+                    VisualBlueprintCard(
+                        blueprint = blueprint,
+                        strings = strings
+                    )
+                }
+                if (parsed.textWithoutBlueprint.isNotBlank()) {
+                    FormattedSolutionText(rawText = parsed.textWithoutBlueprint)
+                }
             }
 
             if (!isStreaming && !isError && text.isNotBlank()) {
