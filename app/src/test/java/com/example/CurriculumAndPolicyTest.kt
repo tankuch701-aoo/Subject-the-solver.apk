@@ -51,6 +51,11 @@ class CurriculumAndPolicyTest {
         assertTrue(RegionPolicy.isDeviceLocaleRestricted(thLocale))
         assertEquals("KH", RegionPolicy.resolveSafeDefaultCountryCode(thLocale))
         assertEquals("km", RegionPolicy.resolveSafeDefaultLanguageCode(thLocale))
+
+        val enUsLocale = Locale.Builder().setLanguage("en").setRegion("US").build()
+        assertFalse(RegionPolicy.isDeviceLocaleRestricted(enUsLocale))
+        assertEquals("KH", RegionPolicy.resolveSafeDefaultCountryCode(enUsLocale))
+        assertEquals("km", RegionPolicy.resolveSafeDefaultLanguageCode(enUsLocale))
     }
 
     @Test

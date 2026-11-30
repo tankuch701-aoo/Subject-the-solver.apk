@@ -53,22 +53,14 @@ object RegionPolicy {
     }
 
     fun resolveSafeDefaultCountryCode(locale: Locale = Locale.getDefault()): String {
-        if (isDeviceLocaleRestricted(locale)) return "KH"
-        val country = locale.country.uppercase(Locale.ROOT)
-        return if (CurriculumCatalog.findCountryByCode(country) != null) {
-            country
-        } else {
-            "KH"
-        }
+        // App automatically defaults to Cambodia (KH) while still keeping global selection available
+        isDeviceLocaleRestricted(locale)
+        return "KH"
     }
 
     fun resolveSafeDefaultLanguageCode(locale: Locale = Locale.getDefault()): String {
-        if (isDeviceLocaleRestricted(locale)) return "km"
-        val lang = locale.language.lowercase(Locale.ROOT)
-        return if (CurriculumCatalog.findLanguageByCode(lang) != null) {
-            lang
-        } else {
-            "km"
-        }
+        // App automatically defaults to Khmer (km) while still keeping global selection available
+        isDeviceLocaleRestricted(locale)
+        return "km"
     }
 }
