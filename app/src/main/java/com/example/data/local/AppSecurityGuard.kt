@@ -56,9 +56,9 @@ object AppSecurityGuard {
         }.getOrDefault(false)
 
         val schemeLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            "APK Signature v2 + v3"
+            "APK Signature v1 + v2 + v3"
         } else {
-            "APK Signature v2"
+            "APK Signature v1 + v2"
         }
 
         return RuntimeSecurityStatus(

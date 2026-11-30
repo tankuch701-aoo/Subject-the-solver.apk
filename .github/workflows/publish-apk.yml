@@ -44,7 +44,7 @@ jobs:
           BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ]; then
             "$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 "$APK_PATH" || "$BUILD_TOOLS_DIR/zipalign" -c 4 "$APK_PATH"
-            "$BUILD_TOOLS_DIR/apksigner" verify --min-sdk-version 24 --verbose --print-certs "$APK_PATH"
+            "$BUILD_TOOLS_DIR/apksigner" verify --min-sdk-version 21 --verbose --print-certs "$APK_PATH"
           fi
 
           APK_SIZE_BYTES=$(stat -c%s "$APK_PATH")

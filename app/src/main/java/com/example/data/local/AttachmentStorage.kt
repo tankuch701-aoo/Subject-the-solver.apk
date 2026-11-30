@@ -124,7 +124,7 @@ object AttachmentStorage {
                 val compressed = decodeAndCompressImage(context, uri)
                     ?: error("Could not process captured photo.")
                 val attachmentsDir = File(context.filesDir, "attachments").apply { mkdirs() }
-                val targetFile = File(attachmentsDir, "${UUID.randomUUID()}.jpg")
+                val targetFile = resolveSafeChildFile(attachmentsDir, "${UUID.randomUUID()}.jpg")
                 FileOutputStream(targetFile).use { it.write(compressed) }
                 file.delete()
                 PreparedAttachment(
