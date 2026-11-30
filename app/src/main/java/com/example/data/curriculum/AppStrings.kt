@@ -127,8 +127,8 @@ object AppStrings {
         pasteKey = "បិទភ្ជាប់",
         verifyKey = "ពិនិត្យ Key",
         clearKey = "សម្អាត",
-        modelSectionTitle = "ជ្រើសរើសម៉ូដែល AI (៥ ម៉ូដែល)",
-        modelSectionSubtitle = "ជ្រើសរើសម៉ូដែល Gemini តាមតម្រូវការដោះស្រាយលំហាត់ និងសំណេរវែង",
+        modelSectionTitle = "ម៉ូដែល AI ២ (3.8 Flash & 3.5 Flash) • UI គុណភាព ៥",
+        modelSectionSubtitle = "ប្រើម៉ូដែល Gemini 3.8 Flash និង 3.5 Flash ជាមួយរចនាបថគុណភាពដោះស្រាយ ៥ ប្រភេទ",
         lessonMemoryTitle = "បញ្ចូលមេរៀន និងតំណភ្ជាប់ (Memory)",
         lessonMemorySubtitle = "នាំចូលឯកសារមេរៀន ឬ Link URL ដើម្បីឱ្យកម្មវិធីចងចាំ និងឆ្លើយបានលឿន",
         importLessonFile = "នាំចូលឯកសារមេរៀន",
@@ -140,7 +140,8 @@ object AppStrings {
         partFusionTitle = "ព័ត៌មានលម្អិតពីការផ្គុំផ្នែកនីមួយៗ",
         subjectNames = mapOf(
             SubjectCategory.ALL to "គ្រប់មុខវិជ្ជា",
-            SubjectCategory.MATHEMATICS to "គណិតវិទ្យា",
+            SubjectCategory.MATHEMATICS_ALGEBRA to "គណិតវិទ្យា (ពិជគណិត)",
+            SubjectCategory.MATHEMATICS_GEOMETRY to "គណិតវិទ្យា (ធរណីមាត្រ)",
             SubjectCategory.PHYSICS to "រូបវិទ្យា",
             SubjectCategory.CHEMISTRY to "គីមីវិទ្យា",
             SubjectCategory.BIOLOGY to "ជីវវិទ្យា",
@@ -158,10 +159,10 @@ object AppStrings {
             GradeLevel.UNIVERSITY to "សាកលវិទ្យាល័យ"
         ),
         samplePrompts = listOf(
-            SubjectCategory.MATHEMATICS to "គូររូបធរណីមាត្រ និងពន្យល់ការផ្គុំផ្នែក៖ ត្រីកោណកែង ABC កែងត្រង់ A មាន AB = 6cm, AC = 8cm រក BC និងផ្ទៃក្រឡា",
+            SubjectCategory.MATHEMATICS_ALGEBRA to "ដោះស្រាយសមីការពិជគណិត៖ 2x² - 5x + 2 = 0 និងគណនាលីមីត lim(x→2) (x² - 4)/(x - 2) ដោយមិនបាច់គូររូប",
+            SubjectCategory.MATHEMATICS_GEOMETRY to "គូររូបធរណីមាត្រ និងពន្យល់ការផ្គុំផ្នែក៖ ត្រីកោណកែង ABC កែងត្រង់ A មាន AB = 6cm, AC = 8cm រក BC និងផ្ទៃក្រឡា",
             SubjectCategory.LITERATURE to "តែងសេចក្តីប្រភេទពិភាក្សាឱ្យបាន ១០០+ បន្ទាត់ អំពីតួនាទីនៃការអប់រំ និងសីលធម៌យុវជនក្នុងសង្គម",
-            SubjectCategory.HOME_ECONOMICS to "គូរប្លង់ផ្គុំផ្នែកសម្រាប់កាត់ដេរអាវប្រពៃណី ឬប្លង់បន្ទប់គេហវិទ្យា និងពន្យល់ផ្នែកផ្គុំចូលគ្នា",
-            SubjectCategory.PHYSICS to "រថយន្តមួយបង្កើនល្បឿនពី 0 ដល់ 20 m/s ក្នុងរយៈពេល 5 វិនាទី។ គណនាសំទុះ និងចម្ងាយចរ។"
+            SubjectCategory.HOME_ECONOMICS to "គូរប្លង់ផ្គុំផ្នែកសម្រាប់កាត់ដេរអាវប្រពៃណី ឬប្លង់បន្ទប់គេហវិទ្យា និងពន្យល់ផ្នែកផ្គុំចូលគ្នា"
         )
     )
 
@@ -213,8 +214,8 @@ object AppStrings {
         pasteKey = "Paste",
         verifyKey = "Verify Key",
         clearKey = "Clear",
-        modelSectionTitle = "Select AI Model (5 Models)",
-        modelSectionSubtitle = "Choose the Gemini model matching your speed, geometry, and long-essay needs",
+        modelSectionTitle = "AI Engine (3.8 & 3.5 Flash) • 5 Quality Styles",
+        modelSectionSubtitle = "Powered exclusively by Gemini 3.8 Flash & 3.5 Flash with 5 heritage quality presets",
         lessonMemoryTitle = "Lesson Files & URL Memory",
         lessonMemorySubtitle = "Import lesson files or paste a public HTTPS link so the app remembers and answers faster",
         importLessonFile = "Import Lesson File",
@@ -226,7 +227,8 @@ object AppStrings {
         partFusionTitle = "How Parts Fuse Into the Target Result",
         subjectNames = mapOf(
             SubjectCategory.ALL to "All Subjects",
-            SubjectCategory.MATHEMATICS to "Mathematics",
+            SubjectCategory.MATHEMATICS_ALGEBRA to "Mathematics (Algebra)",
+            SubjectCategory.MATHEMATICS_GEOMETRY to "Mathematics (Geometry)",
             SubjectCategory.PHYSICS to "Physics",
             SubjectCategory.CHEMISTRY to "Chemistry",
             SubjectCategory.BIOLOGY to "Biology",
@@ -244,10 +246,10 @@ object AppStrings {
             GradeLevel.UNIVERSITY to "University"
         ),
         samplePrompts = listOf(
-            SubjectCategory.MATHEMATICS to "Draw and solve geometry: Right triangle ABC with AB = 6cm, AC = 8cm, inscribed circle radius & part fusion",
+            SubjectCategory.MATHEMATICS_ALGEBRA to "Solve algebra without diagrams: 2x² - 5x + 2 = 0 and find lim(x→2) (x² - 4)/(x - 2)",
+            SubjectCategory.MATHEMATICS_GEOMETRY to "Draw and solve geometry: Right triangle ABC with AB = 6cm, AC = 8cm, inscribed circle radius & part fusion",
             SubjectCategory.HOME_ECONOMICS to "Draw a Home Economics sewing pattern or kitchen floor plan and detail how parts fuse together",
-            SubjectCategory.LITERATURE to "Write a structured 100+ line Khmer essay on youth education and civic responsibility",
-            SubjectCategory.PHYSICS to "A 4 kg block accelerates at 3 m/s² on a frictionless surface. Find the net force and velocity after 6 s."
+            SubjectCategory.LITERATURE to "Write a structured 100+ line Khmer essay on youth education and civic responsibility"
         )
     )
 

@@ -2,7 +2,8 @@ package com.example.data.curriculum
 
 enum class SubjectCategory(val id: String) {
     ALL("all"),
-    MATHEMATICS("math"),
+    MATHEMATICS_ALGEBRA("math_algebra"),
+    MATHEMATICS_GEOMETRY("math_geometry"),
     PHYSICS("physics"),
     CHEMISTRY("chemistry"),
     BIOLOGY("biology"),
@@ -11,7 +12,14 @@ enum class SubjectCategory(val id: String) {
     COMPUTER_SCIENCE("computer_science"),
     ECONOMICS("economics"),
     HOME_ECONOMICS("home_economics"),
-    FOREIGN_LANGUAGES("foreign_languages")
+    FOREIGN_LANGUAGES("foreign_languages");
+
+    companion object {
+        fun fromId(id: String?): SubjectCategory {
+            if (id == "math") return MATHEMATICS_ALGEBRA
+            return entries.firstOrNull { it.id == id } ?: ALL
+        }
+    }
 }
 
 enum class GradeLevel(val id: String) {

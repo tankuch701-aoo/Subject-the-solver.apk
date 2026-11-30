@@ -33,16 +33,17 @@ object CurriculumCatalog {
             defaultLanguageCode = "km",
             pedagogicalStyle = "ប្រើប្រាស់រូបមន្ត និមិត្តសញ្ញា និងវិធីសាស្ត្រដោះស្រាយតាមសៀវភៅសិក្សាគោលរបស់ក្រសួងអប់រំ យុវជន និងកីឡា (MoEYS) ជាភាសាខ្មែរ ប្រព័ន្ធខ្នាតអន្តរជាតិ (SI) និងលំដាប់ជំហានដាក់ពិន្ទុបាក់ឌុប។",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "គណិតវិទ្យា", 1, "១២៥ ពិន្ទុ • មុខវិជ្ជាគោលវិទ្យាសាស្ត្រ និងសង្គម", listOf("ចំនួនកុំផ្លិច", "លីមីត និងដេរីវេ", "អាំងតេក្រាល", "សមីការឌីផេរ៉ង់ស្យែល", "កោណិច និងប្រូបាប៊ីលីតេ")),
-                SubjectPriority(SubjectCategory.LITERATURE, "ភាសាខ្មែរ", 2, "១២៥ ពិន្ទុ សង្គម / ៧៥ ពិន្ទុ វិទ្យាសាស្ត្រ • មុខវិជ្ជាខ្ពស់", listOf("តែងសេចក្តី (១០០+ បន្ទាត់ / ១-៥ ទំព័រ)", "វិភាគអក្សរសិល្ប៍ខ្មែរ", "វេយ្យាករណ៍ និងកំណាព្យ")),
-                SubjectPriority(SubjectCategory.PHYSICS, "រូបវិទ្យា", 3, "៧៥ ពិន្ទុ • អាទិភាពខ្ពស់ផ្នែកវិទ្យាសាស្ត្រ", listOf("ទែម៉ូឌីណាមិក", "អេឡិចត្រូម៉ាញេទិច", "ចរន្តឆ្លាស់", "រលក និងអុបទិក")),
-                SubjectPriority(SubjectCategory.CHEMISTRY, "គីមីវិទ្យា", 4, "៧៥ ពិន្ទុ • អាទិភាពខ្ពស់ផ្នែកវិទ្យាសាស្ត្រ", listOf("ស៊ីនេទិចគីមី", "អាស៊ីត-បាស និង pH", "គីមីសរីរាង្គ", "ស្តូស្យូមេទ្រី")),
-                SubjectPriority(SubjectCategory.BIOLOGY, "ជីវវិទ្យា", 5, "៧៥ ពិន្ទុ • ថ្នាក់វិទ្យាសាស្ត្រ", listOf("សេនេទិច និង ADN", "សរីរវិទ្យារុក្ខជាតិ និងមនុស្ស", "អេកូឡូស៊ី")),
-                SubjectPriority(SubjectCategory.HISTORY_CIVICS, "ប្រវត្តិវិទ្យា និងសីលធម៌-ពលរដ្ឋ", 6, "៧៥ ពិន្ទុ • ថ្នាក់វិទ្យាសាស្ត្រសង្គម", listOf("ប្រវត្តិសាស្ត្រខ្មែរ", "ប្រវត្តិសាស្ត្រពិភពលោក", "សីលធម៌-ពលរដ្ឋ និងភូមិវិទ្យា")),
-                SubjectPriority(SubjectCategory.FOREIGN_LANGUAGES, "ភាសាបរទេស", 7, "៥០ ពិន្ទុ • អង់គ្លេស / បារាំង", listOf("ការអានយល់ន័យ", "វេយ្យាករណ៍ និងសំណេរ")),
-                SubjectPriority(SubjectCategory.COMPUTER_SCIENCE, "ព័ត៌មានវិទ្យា", 8, "បច្ចេកវិទ្យា និងអាល់ហ្គោរីត", listOf("អាល់ហ្គោរីត", "មូលដ្ឋានសរសេរកម្មវិធី", "ទិន្នន័យ")),
-                SubjectPriority(SubjectCategory.ECONOMICS, "សេដ្ឋកិច្ច និងផែនដីវិទ្យា", 9, "វិទ្យាសាស្ត្រសង្គម និងផែនដី", listOf("មីក្រូសេដ្ឋកិច្ច", "គណនេយ្យមូលដ្ឋាន", "ផែនដី និងបរិស្ថាន")),
-                SubjectPriority(SubjectCategory.HOME_ECONOMICS, "គេហវិទ្យា", 10, "ជំនាញជីវិត • រចនា កាត់ដេរ និងអាហារូបត្ថម្ភ", listOf("គូរ និងផ្គុំប្លង់រូបភាព", "រចនា-កាត់ដេរសម្លៀកបំពាក់", "ការរៀបចំអាហារ និងគេហដ្ឋាន"))
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "គណិតវិទ្យា (ពិជគណិត)", 1, "១២៥ ពិន្ទុ • គ្មានរូបភាព • សមីការ និងវិភាគ", listOf("ចំនួនកុំផ្លិច", "លីមីត និងដេរីវេ", "អាំងតេក្រាល", "សមីការឌីផេរ៉ង់ស្យែល", "ប្រូបាប៊ីលីតេ")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_GEOMETRY, "គណិតវិទ្យា (ធរណីមាត្រ)", 2, "១២៥ ពិន្ទុ • គូររូបភាព និងផ្គុំប្លង់", listOf("ត្រីកោណ និងរង្វង់", "កោណិច", "វ៉ិចទ័រក្នុងលំហ", "ប្លង់ធរណីមាត្រ")),
+                SubjectPriority(SubjectCategory.LITERATURE, "ភាសាខ្មែរ", 3, "១២៥ ពិន្ទុ សង្គម / ៧៥ ពិន្ទុ វិទ្យាសាស្ត្រ • មុខវិជ្ជាខ្ពស់", listOf("តែងសេចក្តី (១០០+ បន្ទាត់ / ១-៥ ទំព័រ)", "វិភាគអក្សរសិល្ប៍ខ្មែរ", "វេយ្យាករណ៍ និងកំណាព្យ")),
+                SubjectPriority(SubjectCategory.PHYSICS, "រូបវិទ្យា", 4, "៧៥ ពិន្ទុ • អាទិភាពខ្ពស់ផ្នែកវិទ្យាសាស្ត្រ", listOf("ទែម៉ូឌីណាមិក", "អេឡិចត្រូម៉ាញេទិច", "ចរន្តឆ្លាស់", "រលក និងអុបទិក")),
+                SubjectPriority(SubjectCategory.CHEMISTRY, "គីមីវិទ្យា", 5, "៧៥ ពិន្ទុ • អាទិភាពខ្ពស់ផ្នែកវិទ្យាសាស្ត្រ", listOf("ស៊ីនេទិចគីមី", "អាស៊ីត-បាស និង pH", "គីមីសរីរាង្គ", "ស្តូស្យូមេទ្រី")),
+                SubjectPriority(SubjectCategory.BIOLOGY, "ជីវវិទ្យា", 6, "៧៥ ពិន្ទុ • ថ្នាក់វិទ្យាសាស្ត្រ", listOf("សេនេទិច និង ADN", "សរីរវិទ្យារុក្ខជាតិ និងមនុស្ស", "អេកូឡូស៊ី")),
+                SubjectPriority(SubjectCategory.HISTORY_CIVICS, "ប្រវត្តិវិទ្យា និងសីលធម៌-ពលរដ្ឋ", 7, "៧៥ ពិន្ទុ • ថ្នាក់វិទ្យាសាស្ត្រសង្គម", listOf("ប្រវត្តិសាស្ត្រខ្មែរ", "ប្រវត្តិសាស្ត្រពិភពលោក", "សីលធម៌-ពលរដ្ឋ និងភូមិវិទ្យា")),
+                SubjectPriority(SubjectCategory.FOREIGN_LANGUAGES, "ភាសាបរទេស", 8, "៥០ ពិន្ទុ • អង់គ្លេស / បារាំង", listOf("ការអានយល់ន័យ", "វេយ្យាករណ៍ និងសំណេរ")),
+                SubjectPriority(SubjectCategory.COMPUTER_SCIENCE, "ព័ត៌មានវិទ្យា", 9, "បច្ចេកវិទ្យា និងអាល់ហ្គោរីត", listOf("អាល់ហ្គោរីត", "មូលដ្ឋានសរសេរកម្មវិធី", "ទិន្នន័យ")),
+                SubjectPriority(SubjectCategory.ECONOMICS, "សេដ្ឋកិច្ច និងផែនដីវិទ្យា", 10, "វិទ្យាសាស្ត្រសង្គម និងផែនដី", listOf("មីក្រូសេដ្ឋកិច្ច", "គណនេយ្យមូលដ្ឋាន", "ផែនដី និងបរិស្ថាន")),
+                SubjectPriority(SubjectCategory.HOME_ECONOMICS, "គេហវិទ្យា", 11, "ជំនាញជីវិត • រចនា កាត់ដេរ និងអាហារូបត្ថម្ភ", listOf("គូរ និងផ្គុំប្លង់រូបភាព", "រចនា-កាត់ដេរសម្លៀកបំពាក់", "ការរៀបចំអាហារ និងគេហដ្ឋាន"))
             )
         ),
         CountryCurriculum(
@@ -55,7 +56,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "en",
             pedagogicalStyle = "Use US Common Core reasoning, explicit formula justification, AP rubric explanations, and US/SI unit clarity.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "Mathematics (Algebra – AP Calc)", 1, "Core SAT / Common Core", listOf("Linear & Quadratic Functions", "Calculus AB/BC", "AP Statistics")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "Mathematics (Algebra – AP Calc)", 1, "Core SAT / Common Core", listOf("Linear & Quadratic Functions", "Calculus AB/BC", "AP Statistics")),
                 SubjectPriority(SubjectCategory.LITERATURE, "ELA & Rhetoric", 2, "Core SAT Reading/Writing", listOf("Rhetorical Analysis", "Argumentative Essay", "Literary Evidence")),
                 SubjectPriority(SubjectCategory.PHYSICS, "AP Physics 1/2/C", 3, "NGSS Physical Science", listOf("Kinematics & Dynamics", "Energy & Momentum", "Electricity & Magnetism")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "AP Chemistry", 4, "NGSS Chemical Science", listOf("Atomic Structure", "Equilibrium", "Thermodynamics")),
@@ -75,7 +76,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "en",
             pedagogicalStyle = "Prioritize Singapore MOE Concrete-Pictorial-Abstract (Bar Model) methods for primary math and rigorous H2/O-Level derivation steps.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "Singapore Math (E/A-Math, H2)", 1, "Flagship MOE Priority", listOf("Bar Models & Heuristics", "Additional Math Calculus", "Vectors & Complex Numbers")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "Singapore Math (E/A-Math, H2)", 1, "Flagship MOE Priority", listOf("Bar Models & Heuristics", "Additional Math Calculus", "Vectors & Complex Numbers")),
                 SubjectPriority(SubjectCategory.PHYSICS, "O/A-Level Physics", 2, "Core STEM", listOf("Measurements", "Kinematics", "Quantum & Nuclear Physics")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "O/A-Level Chemistry", 3, "Core STEM", listOf("Mole Concept", "Chemical Bonding", "Organic Synthesis")),
                 SubjectPriority(SubjectCategory.BIOLOGY, "O/A-Level Biology", 4, "Life Sciences", listOf("Cell Structure", "Molecular Genetics", "Homeostasis")),
@@ -93,7 +94,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "fr",
             pedagogicalStyle = "Use strict French mathematical rigor (démonstration, théorème citations), structured dissertation plans (Introduction, Thèse, Antithèse, Synthèse), and SI units.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "Mathématiques (Spécialité)", 1, "Coeff. 16 Bac", listOf("Suites & Fonctions", "Dérivation & Intégrales", "Probabilités", "Géométrie dans l'espace")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "Mathématiques (Spécialité)", 1, "Coeff. 16 Bac", listOf("Suites & Fonctions", "Dérivation & Intégrales", "Probabilités", "Géométrie dans l'espace")),
                 SubjectPriority(SubjectCategory.PHYSICS, "Physique-Chimie", 2, "Coeff. 16 Bac", listOf("Mécanique de Newton", "Ondes", "Thermodynamique")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "Chimie (Cinétique & Acides)", 3, "Integrated Spécialité", listOf("Titrages acido-basiques", "Synthèse organique", "Équilibres")),
                 SubjectPriority(SubjectCategory.LITERATURE, "Français & Philosophie", 4, "Compulsory Bac", listOf("Dissertation", "Commentaire de texte", "Philosophie")),
@@ -113,7 +114,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "ja",
             pedagogicalStyle = "Follow MEXT 学習指導要領 conventions (Math I/A, II/B, III/C), clear Japanese step notation, and exact analytical derivation.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "数学 (I・A / II・B / III・C)", 1, "Top Entrance Weight", listOf("二次関数", "微分積分", "数列・ベクトル", "確率")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "数学 (I・A / II・B / III・C)", 1, "Top Entrance Weight", listOf("二次関数", "微分積分", "数列・ベクトル", "確率")),
                 SubjectPriority(SubjectCategory.LITERATURE, "国語 (現代文・古文・漢文)", 2, "Core Common Test", listOf("現代文読解", "古文文法", "漢文句法")),
                 SubjectPriority(SubjectCategory.PHYSICS, "物理", 3, "Rika STEM Core", listOf("力学", "電磁気", "波動", "原子")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "化学", 4, "Rika STEM Core", listOf("理論化学", "無機化学", "有機化学")),
@@ -133,7 +134,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "ko",
             pedagogicalStyle = "Align with Korean National Curriculum and Suneung (수능) problem-solving techniques with concise key theorems and step-by-step verification.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "수학 (수1·수2·미적분)", 1, "Highest Suneung Impact", listOf("지수와 로그", "미분과 적분", "확률과 통계", "기하")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "수학 (수1·수2·미적분)", 1, "Highest Suneung Impact", listOf("지수와 로그", "미분과 적분", "확률과 통계", "기하")),
                 SubjectPriority(SubjectCategory.LITERATURE, "국어 (문학·독서)", 2, "Core Suneung", listOf("비문학 독해", "현대문학", "고전문학")),
                 SubjectPriority(SubjectCategory.FOREIGN_LANGUAGES, "영어", 3, "Core Suneung", listOf("빈칸 추론", "어법 및 구문")),
                 SubjectPriority(SubjectCategory.PHYSICS, "물리학 I/II", 4, "Gwatam STEM", listOf("역학과 에너지", "전자기학", "파동")),
@@ -151,7 +152,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "vi",
             pedagogicalStyle = "Follow Vietnam MOET 2018 General Education Curriculum standards, fast and accurate THPT Quốc gia calculation methods alongside rigorous proofs.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "Toán học", 1, "Mandatory THPT Exam", listOf("Hàm số & Đạo hàm", "Nguyên hàm & Tích phân", "Hình học Oxyz", "Xác suất")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "Toán học", 1, "Mandatory THPT Exam", listOf("Hàm số & Đạo hàm", "Nguyên hàm & Tích phân", "Hình học Oxyz", "Xác suất")),
                 SubjectPriority(SubjectCategory.LITERATURE, "Ngữ văn", 2, "Mandatory THPT Exam", listOf("Nghị luận xã hội", "Nghị luận văn học", "Đọc hiểu")),
                 SubjectPriority(SubjectCategory.PHYSICS, "Vật lý", 3, "KHTN Block A/A1", listOf("Dao động cơ", "Sóng cơ", "Điện xoay chiều", "Vật lý hạt nhân")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "Hóa học", 4, "KHTN Block A/B", listOf("Este - Lipit", "Kim loại", "Cân bằng hóa học")),
@@ -169,7 +170,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "zh",
             pedagogicalStyle = "Follow Chinese National Curriculum standards with rigorous Gaokao-style problem decomposition, theorem citations, and solution verification.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "数学", 1, "150 pts Gaokao Core", listOf("函数与导数", "圆锥曲线", "数列", "立体几何", "概率统计")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "数学", 1, "150 pts Gaokao Core", listOf("函数与导数", "圆锥曲线", "数列", "立体几何", "概率统计")),
                 SubjectPriority(SubjectCategory.LITERATURE, "语文", 2, "150 pts Gaokao Core", listOf("现代文阅读", "古诗文", "议论文写作")),
                 SubjectPriority(SubjectCategory.FOREIGN_LANGUAGES, "外语 (英语)", 3, "150 pts Gaokao Core", listOf("阅读理解", "完形填空", "写作")),
                 SubjectPriority(SubjectCategory.PHYSICS, "物理", 4, "Top STEM Priority", listOf("牛顿力学", "电磁感应", "动量守恒")),
@@ -187,7 +188,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "en",
             pedagogicalStyle = "Follow UK GCSE / A-Level mark scheme clarity: state formula, show substitution, include exact working and appropriate significant figures.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "GCSE / A-Level Maths", 1, "Core Mandatory", listOf("Pure Maths", "Mechanics", "Statistics")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "GCSE / A-Level Maths", 1, "Core Mandatory", listOf("Pure Maths", "Mechanics", "Statistics")),
                 SubjectPriority(SubjectCategory.LITERATURE, "English Literature & Language", 2, "Core GCSE", listOf("PEEL Paragraphs", "Textual Analysis")),
                 SubjectPriority(SubjectCategory.PHYSICS, "Physics", 3, "Triple Science / A-Level", listOf("Mechanics", "Waves", "Fields & Nuclear")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "Chemistry", 4, "Triple Science / A-Level", listOf("Energetics", "Kinetics", "Organic Mechanisms")),
@@ -204,7 +205,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "ms",
             pedagogicalStyle = "Align with Malaysia KSSM / SPM marking schemes (KBAT higher-order thinking steps and clear formula workings).",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "Matematik & Matematik Tambahan", 1, "Core SPM + STEM", listOf("Fungsi Kuadratik", "Kalkulus", "Vektor", "Statistik")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "Matematik & Matematik Tambahan", 1, "Core SPM + STEM", listOf("Fungsi Kuadratik", "Kalkulus", "Vektor", "Statistik")),
                 SubjectPriority(SubjectCategory.LITERATURE, "Bahasa Melayu", 2, "Mandatory SPM Pass", listOf("Karangan", "Rumusan", "Tatabahasa")),
                 SubjectPriority(SubjectCategory.PHYSICS, "Fizik", 3, "Pure Science", listOf("Daya dan Gerakan", "Elektromagnet", "Elektronik")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "Kimia", 4, "Pure Science", listOf("Stoikiometri", "Termokimia", "Sebatian Karbon"))
@@ -220,7 +221,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "id",
             pedagogicalStyle = "Follow Kurikulum Merdeka conceptual reasoning and SNBT penalaran (analytical reasoning) style.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "Matematika & Penalaran", 1, "Core UTBK", listOf("Aljabar & Fungsi", "Kalkulus Dasar", "Peluang")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "Matematika & Penalaran", 1, "Core UTBK", listOf("Aljabar & Fungsi", "Kalkulus Dasar", "Peluang")),
                 SubjectPriority(SubjectCategory.PHYSICS, "Fisika", 2, "IPA Peminatan", listOf("Mekanika", "Listrik Magnet", "Termodinamika")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "Kimia", 3, "IPA Peminatan", listOf("Stoikiometri", "Larutan Asam-Basa", "Kimia Organik")),
                 SubjectPriority(SubjectCategory.LITERATURE, "Bahasa Indonesia", 4, "Literasi SNBT", listOf("Pemahaman Bacaan", "Penulisan Efektif"))
@@ -236,7 +237,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "en",
             pedagogicalStyle = "Follow Philippine DepEd K-12 Most Essential Learning Competencies (MELCs) with clear step-by-step derivations.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "General Math & Pre/Basic Calculus", 1, "Core K-12 STEM", listOf("Functions", "Conic Sections", "Limits & Derivatives")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "General Math & Pre/Basic Calculus", 1, "Core K-12 STEM", listOf("Functions", "Conic Sections", "Limits & Derivatives")),
                 SubjectPriority(SubjectCategory.PHYSICS, "General Physics 1 & 2", 2, "STEM Specialized", listOf("Kinematics", "Rotational Motion", "Electromagnetism")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "General Chemistry 1 & 2", 3, "STEM Specialized", listOf("Stoichiometry", "Thermochemistry", "Equilibrium")),
                 SubjectPriority(SubjectCategory.LITERATURE, "English & Filipino", 4, "Core Academic", listOf("Academic Writing", "Reading & Analysis"))
@@ -252,7 +253,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "lo",
             pedagogicalStyle = "Align with Lao MoES National Curriculum textbooks, SI units, and clear step-by-step national exam explanations.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "ຄະນິດສາດ", 1, "Core National Exam", listOf("ພຶດຊະຄະນິດ", "ເລຂາຄະນິດ", "ຄິດໄລ່ສັງຄະນິດ")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "ຄະນິດສາດ", 1, "Core National Exam", listOf("ພຶດຊະຄະນິດ", "ເລຂາຄະນິດ", "ຄິດໄລ່ສັງຄະນິດ")),
                 SubjectPriority(SubjectCategory.PHYSICS, "ຟີຊິກສາດ", 2, "Core Science", listOf("ກົນລະສາດ", "ໄຟຟ້າ", "ແສງສະຫວ່າງ")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "ເຄມີສາດ", 3, "Core Science", listOf("ເຄມີອະນົງຄະທາດ", "ເຄມີອົງຄະທາດ")),
                 SubjectPriority(SubjectCategory.LITERATURE, "ພາສາລາວ ແລະ ວັນນະຄະດີ", 4, "Core Compulsory", listOf("ໄວຍາກອນ", "ບົດແຕ່ງ"))
@@ -268,7 +269,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "en",
             pedagogicalStyle = "Use NCERT textbook definitions, CBSE Board stepwise marking layout, and conceptual clarity for JEE/NEET.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "NCERT Mathematics", 1, "Board & JEE Core", listOf("Calculus", "Vectors & 3D", "Matrices", "Probability")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "NCERT Mathematics", 1, "Board & JEE Core", listOf("Calculus", "Vectors & 3D", "Matrices", "Probability")),
                 SubjectPriority(SubjectCategory.PHYSICS, "NCERT Physics", 2, "JEE & NEET Core", listOf("Electrostatics", "Optics", "Mechanics", "Modern Physics")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "NCERT Chemistry", 3, "JEE & NEET Core", listOf("Physical", "Organic Mechanisms", "Coordination Compounds")),
                 SubjectPriority(SubjectCategory.BIOLOGY, "NCERT Biology", 4, "NEET Flagship", listOf("Genetics", "Human Physiology", "Biotechnology"))
@@ -284,7 +285,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "de",
             pedagogicalStyle = "Follow German Abitur precision (Rechenweg, Antwortsatz, Analysis/Stochastik/Lineare Algebra structure).",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "Mathematik", 1, "Core Abitur", listOf("Analysis", "Analytische Geometrie", "Stochastik")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "Mathematik", 1, "Core Abitur", listOf("Analysis", "Analytische Geometrie", "Stochastik")),
                 SubjectPriority(SubjectCategory.PHYSICS, "Physik", 2, "MINT Core", listOf("Mechanik", "Elektrodynamik", "Quantenphysik")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "Chemie", 3, "MINT Core", listOf("Säure-Base", "Elektrochemie", "Organik")),
                 SubjectPriority(SubjectCategory.LITERATURE, "Deutsch", 4, "Core Abitur", listOf("Textanalyse", "Erörterung"))
@@ -300,7 +301,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "es",
             pedagogicalStyle = "Follow Spanish Bachillerato and EBAU/PAU grading criteria with clear formulas and justification.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "Matemáticas II", 1, "Core EBAU", listOf("Álgebra Lineal", "Análisis y Derivadas", "Integrales")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "Matemáticas II", 1, "Core EBAU", listOf("Álgebra Lineal", "Análisis y Derivadas", "Integrales")),
                 SubjectPriority(SubjectCategory.PHYSICS, "Física", 2, "Ciencias", listOf("Gravitación", "Electromagnetismo", "Óptica")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "Química", 3, "Ciencias", listOf("Equilibrio Químico", "Ácido-Base", "Redox")),
                 SubjectPriority(SubjectCategory.LITERATURE, "Lengua Castellana y Literatura", 4, "Core EBAU", listOf("Comentario de Texto", "Sintaxis"))
@@ -316,7 +317,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "pt",
             pedagogicalStyle = "Follow BNCC and ENEM interdisciplinary contextualization with clear mathematical and scientific steps.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "Matemática e suas Tecnologias", 1, "Core ENEM", listOf("Funções", "Geometria", "Probabilidade e Estatística")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "Matemática e suas Tecnologias", 1, "Core ENEM", listOf("Funções", "Geometria", "Probabilidade e Estatística")),
                 SubjectPriority(SubjectCategory.LITERATURE, "Linguagens e Redação", 2, "1000-pt Redação", listOf("Redação Dissertativa-Argumentativa", "Interpretação")),
                 SubjectPriority(SubjectCategory.PHYSICS, "Física", 3, "Ciências da Natureza", listOf("Mecânica", "Eletrodinâmica", "Termologia")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "Química", 4, "Ciências da Natureza", listOf("Estequiometria", "Físico-Química", "Orgânica"))
@@ -332,7 +333,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "en",
             pedagogicalStyle = "Align with Australian Curriculum (ACARA) and ATAR Year 11-12 Mathematical Methods / Specialist / Science standards.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "Maths Methods & Specialist", 1, "High ATAR Scaling", listOf("Calculus", "Probability Distributions", "Vectors")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "Maths Methods & Specialist", 1, "High ATAR Scaling", listOf("Calculus", "Probability Distributions", "Vectors")),
                 SubjectPriority(SubjectCategory.LITERATURE, "English", 2, "Compulsory ATAR", listOf("Textual Analysis", "Persuasive Essay")),
                 SubjectPriority(SubjectCategory.PHYSICS, "Physics", 3, "STEM ATAR", listOf("Motion", "Electromagnetism", "Special Relativity")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "Chemistry", 4, "STEM ATAR", listOf("Equilibrium", "Acids & Bases", "Organic Analysis"))
@@ -348,7 +349,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "en",
             pedagogicalStyle = "Follow Canadian provincial secondary standards (Advance Functions, Calculus & Vectors, Science) with clear SI units.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "Advanced Functions & Calculus", 1, "University Prep Core", listOf("Polynomial & Trig Functions", "Derivatives", "Vectors")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "Advanced Functions & Calculus", 1, "University Prep Core", listOf("Polynomial & Trig Functions", "Derivatives", "Vectors")),
                 SubjectPriority(SubjectCategory.PHYSICS, "Physics (SPH4U)", 2, "STEM Core", listOf("Dynamics", "Energy & Momentum", "Fields")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "Chemistry (SCH4U)", 3, "STEM Core", listOf("Structure & Properties", "Equilibrium", "Electrochemistry")),
                 SubjectPriority(SubjectCategory.LITERATURE, "English / Français", 4, "Compulsory Core", listOf("Literary Essays", "Critical Analysis"))
@@ -364,7 +365,7 @@ object CurriculumCatalog {
             defaultLanguageCode = "en",
             pedagogicalStyle = "Follow IB Diploma Programme (AA/AI Math, HL/SL Sciences, TOK) markscheme precision and international SI standards.",
             prioritizedSubjects = listOf(
-                SubjectPriority(SubjectCategory.MATHEMATICS, "IB Math AA / AI", 1, "Group 5 Core", listOf("Calculus", "Proof by Induction", "Statistics & Probability")),
+                SubjectPriority(SubjectCategory.MATHEMATICS_ALGEBRA, "IB Math AA / AI", 1, "Group 5 Core", listOf("Calculus", "Proof by Induction", "Statistics & Probability")),
                 SubjectPriority(SubjectCategory.PHYSICS, "IB Physics HL/SL", 2, "Group 4 Sciences", listOf("Mechanics", "Waves", "Fields", "Quantum")),
                 SubjectPriority(SubjectCategory.CHEMISTRY, "IB Chemistry HL/SL", 3, "Group 4 Sciences", listOf("Stoichiometry", "Energetics", "Organic Chemistry")),
                 SubjectPriority(SubjectCategory.ECONOMICS, "IB Economics HL/SL", 4, "Group 3 Humanities", listOf("Microeconomics", "Macroeconomics", "Global Economy"))
@@ -402,7 +403,15 @@ object CurriculumCatalog {
     }
 
     fun sortedSubjectsForCountry(country: CountryCurriculum): List<SubjectCategory> {
-        val ranked = country.prioritizedSubjects.sortedBy { it.priorityRank }.map { it.subject }
+        val ranked = country.prioritizedSubjects.sortedBy { it.priorityRank }.map { it.subject }.toMutableList()
+        if (SubjectCategory.MATHEMATICS_GEOMETRY !in ranked) {
+            val algIdx = ranked.indexOf(SubjectCategory.MATHEMATICS_ALGEBRA)
+            if (algIdx >= 0) {
+                ranked.add(algIdx + 1, SubjectCategory.MATHEMATICS_GEOMETRY)
+            } else {
+                ranked.add(0, SubjectCategory.MATHEMATICS_GEOMETRY)
+            }
+        }
         val remaining = SubjectCategory.entries.filter { it != SubjectCategory.ALL && it !in ranked }
         return listOf(SubjectCategory.ALL) + ranked + remaining
     }

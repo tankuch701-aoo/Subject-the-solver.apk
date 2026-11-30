@@ -94,6 +94,7 @@ import com.example.R
 import com.example.data.ai.ApiKeyCheckResult
 import com.example.data.ai.ApiKeySource
 import com.example.data.ai.GeminiApiClient
+import com.example.data.ai.GeminiEngine
 import com.example.data.ai.GeminiModelCatalog
 import com.example.data.ai.GetKeyLinkCheckResult
 import com.example.data.curriculum.KhmerEssayLength
@@ -290,23 +291,72 @@ fun SettingsScreen(
                     }
                 }
 
-                // SECTION 1: 5-MODEL SELECTOR UI (styled to match Khmer heritage logo)
+                // SECTION 1: 2 AI MODELS (3.8 & 3.5 FLASH) + 5 BEAUTIFUL QUALITY UI CARDS
+                val activeProfile = GeminiModelCatalog.findById(selectedModelId)
+                val activeEngine = GeminiEngine.fromApiModelId(activeProfile.apiModelId)
+
                 SettingsSectionCard(
                     title = strings.modelSectionTitle,
                     subtitle = strings.modelSectionSubtitle,
                     icon = Icons.Rounded.AutoAwesome
                 ) {
+                    // 2 AI Engine Pills (only Gemini 3.8 Flash and Gemini 3.5 Flash)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GeminiModelCatalog.engines.forEach { engine ->
+                            val isEngineActive = engine == activeEngine
+                            Surface(
+                                onClick = {
+                                    onSelectModel(GeminiModelCatalog.defaultOptionForEngine(engine).id)
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isEngineActive) AngkorLogoDeep else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                border = BorderStroke(
+                                    width = if (isEngineActive) 1.75.dp else 1.dp,
+                                    color = if (isEngineActive) KbachGoldBright else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("engine_chip_${engine.apiModelId}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = if (isKhmer) engine.titleKm else engine.titleEn,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isEngineActive) KbachGoldBright else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (isKhmer) engine.badgeKm else engine.badgeEn,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isEngineActive) Color.White.copy(alpha = 0.88f)
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 5 Beautiful Quality Cards powered by the 2 AI Engines
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         GeminiModelCatalog.models.forEachIndexed { index, model ->
-                            val isSelected = model.id == selectedModelId
+                            val isSelected = model.id == activeProfile.id
+                            val accentColor = Color(model.accentHex)
                             Surface(
                                 onClick = { onSelectModel(model.id) },
                                 shape = RoundedCornerShape(16.dp),
                                 color = if (isSelected) AngkorLogoDeep else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
-                                    width = if (isSelected) 2.dp else 1.dp,
+                                    width = if (isSelected) 2.dp else 1.25.dp,
                                     color = if (isSelected) KbachGoldBright
-                                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                    else accentColor.copy(alpha = 0.45f)
                                 ),
                                 tonalElevation = if (isSelected) 4.dp else 1.dp,
                                 modifier = Modifier
@@ -322,50 +372,57 @@ fun SettingsScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(38.dp)
+                                            .size(40.dp)
                                             .clip(CircleShape)
                                             .background(
                                                 if (isSelected) KbachGoldBright
-                                                else MaterialTheme.colorScheme.secondaryContainer
+                                                else accentColor.copy(alpha = 0.16f)
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = "${index + 1}",
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = if (isSelected) AngkorLogoDeep
-                                            else MaterialTheme.colorScheme.onSecondaryContainer
+                                            color = if (isSelected) AngkorLogoDeep else accentColor
                                         )
                                     }
 
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
                                                 text = if (isKhmer) model.khmerName else model.displayName,
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                                 color = if (isSelected) KbachGoldBright
-                                                else MaterialTheme.colorScheme.onSurface
+                                                else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
                                             )
                                             Surface(
                                                 color = if (isSelected) KbachGoldBright.copy(alpha = 0.2f)
-                                                else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                                else accentColor.copy(alpha = 0.14f),
                                                 shape = RoundedCornerShape(8.dp)
                                             ) {
                                                 Text(
                                                     text = if (isKhmer) model.khmerBadge else model.badge,
                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = if (isSelected) KbachGoldBright
-                                                    else MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    color = if (isSelected) KbachGoldBright else accentColor,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                    maxLines = 1
                                                 )
                                             }
                                         }
+                                        Text(
+                                            text = if (isKhmer) model.qualityLabelKm else model.qualityLabelEn,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (isSelected) Color(0xFFFFE082) else accentColor
+                                        )
                                         Text(
                                             text = if (isKhmer) model.descriptionKm else model.descriptionEn,
                                             style = MaterialTheme.typography.bodySmall,

@@ -229,7 +229,8 @@ class GeminiApiClient {
             })
         }
 
-        val raw = executeUnaryWithFallback(effectiveKey, GeminiModelCatalog.findById(modelId).id, root.toString())
+        val profile = GeminiModelCatalog.findById(modelId)
+        val raw = executeUnaryWithFallback(effectiveKey, profile.apiModelId, root.toString())
         KhmerOutputSanitizer.sanitize(raw)
     }
 
@@ -256,7 +257,7 @@ class GeminiApiClient {
             throw MissingGeminiApiKeyException()
         }
 
-        val activeModel = GeminiModelCatalog.findById(modelId).id
+        val modelProfile = GeminiModelCatalog.findById(modelId)
         val systemInstruction = buildSolverSystemInstruction(
             country = country,
             customCountryName = customCountryName,
@@ -267,7 +268,8 @@ class GeminiApiClient {
             lessonMemoryContext = lessonMemoryContext,
             userPrompt = userText,
             explicitLevelLabel = explicitLevelLabel,
-            customSubjectOverride = customSubjectOverride
+            customSubjectOverride = customSubjectOverride,
+            qualityHint = modelProfile.promptQualityHint
         )
 
         val requestPayload = buildChatRequestBody(
@@ -276,10 +278,11 @@ class GeminiApiClient {
             userText = userText,
             attachmentPath = attachmentPath,
             attachmentMimeType = attachmentMimeType,
-            attachmentName = attachmentName
+            attachmentName = attachmentName,
+            temperature = modelProfile.temperature
         )
 
-        val response = executeStreamWithFallback(effectiveKey, activeModel, requestPayload)
+        val response = executeStreamWithFallback(effectiveKey, modelProfile.apiModelId, requestPayload)
         response.use { res ->
             val body = res.body ?: throw GeminiApiException(res.code, "Empty response body from Gemini API.")
             val reader = body.byteStream().bufferedReader(Charsets.UTF_8)
@@ -352,7 +355,7 @@ class GeminiApiClient {
         }.toString()
 
         try {
-            val activeModel = GeminiModelCatalog.findById(modelId).id
+            val activeModel = GeminiModelCatalog.findById(modelId).apiModelId
             val raw = executeUnaryWithFallback(effectiveKey, activeModel, bodyJson)
             KhmerOutputSanitizer.sanitizeIfKhmer(raw, country.countryCode, languageCode)
         } catch (e: CancellationException) {
@@ -455,7 +458,8 @@ class GeminiApiClient {
         lessonMemoryContext: String,
         userPrompt: String,
         explicitLevelLabel: String? = null,
-        customSubjectOverride: String? = null
+        customSubjectOverride: String? = null,
+        qualityHint: String = ""
     ): String {
         val countryLabel = customCountryName?.takeIf { it.isNotBlank() } ?: "${country.nameEn} (${country.nameNative})"
         val langInfo = CurriculumCatalog.findLanguageByCode(languageCode)
@@ -484,36 +488,53 @@ class GeminiApiClient {
             ""
         }
 
-        val isMathOrHomeEcon = selectedSubject == SubjectCategory.MATHEMATICS ||
-            selectedSubject == SubjectCategory.HOME_ECONOMICS ||
-            userPrompt.contains("ធរណីមាត្រ") ||
-            userPrompt.contains("គណិត") ||
-            userPrompt.contains("គេហវិទ្យា") ||
-            userPrompt.contains("geometry", ignoreCase = true) ||
-            userPrompt.contains("home economics", ignoreCase = true) ||
-            userPrompt.contains("draw", ignoreCase = true) ||
-            userPrompt.contains("គូរ") ||
-            userPrompt.contains("ផ្គុំ")
+        val isAlgebraOnly = selectedSubject == SubjectCategory.MATHEMATICS_ALGEBRA ||
+            (selectedSubject == SubjectCategory.ALL &&
+                (userPrompt.contains("ពិជគណិត") || userPrompt.contains("algebra", ignoreCase = true)) &&
+                !userPrompt.contains("ធរណីមាត្រ") &&
+                !userPrompt.contains("geometry", ignoreCase = true) &&
+                !userPrompt.contains("draw", ignoreCase = true) &&
+                !userPrompt.contains("គូរ"))
 
-        val visualAbilityRule = if (isMathOrHomeEcon) {
-            """
-            SPECIAL VISUAL & PART-FUSION ABILITY FOR MATHEMATICS (ធរណីមាត្រ) & HOME ECONOMICS (គេហវិទ្យា):
-            - Whenever the problem involves geometry (ធរណីមាត្រ), diagrams, sewing patterns, floor/kitchen layouts, crafts, or Home Economics (គេហវិទ្យា) visual design/cooking assembly, OR when the user attaches a picture:
-              1. Carefully analyze every geometric shape, angle, length, or component inside the picture.
-              2. Include a clean [VISUAL_BLUEPRINT]...[/VISUAL_BLUEPRINT] block at the very top of your response using coordinates in 0..100 x 0..100 so the app draws the diagram directly on screen and explains how the parts fuse together into the target picture:
-                 [VISUAL_BLUEPRINT]
-                 TITLE: Short diagram title
-                 MODE: geometry or home_economics
-                 LINE: A(20,80) -> B(20,25) | AB=6cm | maroon
-                 RECT: (15,20) w=30 h=20 | Part A | teal
-                 CIRCLE: (50,55) r=18 | Circle O | gold
-                 POINT: A(20,80) | A
-                 FUSION: Clear step explaining which parts connect/fuse together and how to form the final picture
-                 [/VISUAL_BLUEPRINT]
-              3. IMPORTANT: Inside [VISUAL_BLUEPRINT], only use color names from: maroon, gold, teal, indigo, coral. NEVER use '*', '#', '{', or '}' anywhere inside or outside the blueprint!
-            """.trimIndent()
-        } else {
-            ""
+        val isGeometryOrHomeEcon = !isAlgebraOnly && (
+            selectedSubject == SubjectCategory.MATHEMATICS_GEOMETRY ||
+                selectedSubject == SubjectCategory.HOME_ECONOMICS ||
+                userPrompt.contains("ធរណីមាត្រ") ||
+                userPrompt.contains("គេហវិទ្យា") ||
+                userPrompt.contains("geometry", ignoreCase = true) ||
+                userPrompt.contains("home economics", ignoreCase = true) ||
+                userPrompt.contains("draw", ignoreCase = true) ||
+                userPrompt.contains("គូរ") ||
+                userPrompt.contains("ផ្គុំ")
+            )
+
+        val visualAbilityRule = when {
+            isAlgebraOnly -> {
+                """
+                MATHEMATICS ALGEBRA (ពិជគណិត) RULE (NO PICTURES NEEDED):
+                - This problem is Algebra (ពិជគណិត): solve purely with crisp step-by-step equations, substitutions, formulas, and final answer.
+                - Do NOT output a [VISUAL_BLUEPRINT] picture block unless the user explicitly asks to draw or plot a graph.
+                """.trimIndent()
+            }
+            isGeometryOrHomeEcon -> {
+                """
+                SPECIAL VISUAL & PART-FUSION ABILITY FOR MATHEMATICS GEOMETRY (ធរណីមាត្រ) & HOME ECONOMICS (គេហវិទ្យា):
+                - Because this involves geometry (ធរណីមាត្រ), diagrams, sewing patterns, floor/kitchen layouts, crafts, or Home Economics (គេហវិទ្យា) visual assembly:
+                  1. Carefully analyze every geometric shape, angle, length, or component inside the problem or attached picture.
+                  2. Include a clean [VISUAL_BLUEPRINT]...[/VISUAL_BLUEPRINT] block at the very top of your response using coordinates in 0..100 x 0..100 so the app draws the diagram directly on screen and explains how the parts fuse together into the target picture:
+                     [VISUAL_BLUEPRINT]
+                     TITLE: Short diagram title
+                     MODE: geometry or home_economics
+                     LINE: A(20,80) -> B(20,25) | AB=6cm | maroon
+                     RECT: (15,20) w=30 h=20 | Part A | teal
+                     CIRCLE: (50,55) r=18 | Circle O | gold
+                     POINT: A(20,80) | A
+                     FUSION: Clear step explaining which parts connect/fuse together and how to form the final picture
+                     [/VISUAL_BLUEPRINT]
+                  3. IMPORTANT: Inside [VISUAL_BLUEPRINT], only use color names from: maroon, gold, teal, indigo, coral. NEVER use '*', '#', '{', or '}' anywhere inside or outside the blueprint!
+                """.trimIndent()
+            }
+            else -> ""
         }
 
         val isKhmerLiteratureEssay = selectedSubject == SubjectCategory.LITERATURE ||
@@ -553,6 +574,7 @@ class GeminiApiClient {
             $cambodiaKhmerRule
             $visualAbilityRule
             $essayWritingRule
+            ${if (qualityHint.isNotBlank()) "\n$qualityHint\n" else ""}
             ${if (lessonMemoryContext.isNotBlank()) "\n$lessonMemoryContext\n" else ""}
             LANGUAGE & REGION POLICY (STRICT):
             1. Respond primarily in $langLabel, matching the user's language if they write in another allowed global language.
@@ -573,7 +595,8 @@ class GeminiApiClient {
         userText: String,
         attachmentPath: String?,
         attachmentMimeType: String?,
-        attachmentName: String?
+        attachmentName: String?,
+        temperature: Double = 0.25
     ): String {
         val root = JSONObject()
         root.put("system_instruction", JSONObject().apply {
@@ -648,7 +671,7 @@ class GeminiApiClient {
 
         root.put("contents", contents)
         root.put("generationConfig", JSONObject().apply {
-            put("temperature", 0.3)
+            put("temperature", temperature)
             put("maxOutputTokens", 32768)
         })
 

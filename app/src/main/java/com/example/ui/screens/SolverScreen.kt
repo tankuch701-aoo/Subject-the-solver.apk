@@ -1201,7 +1201,20 @@ private fun ChatInputBar(
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
                         )
                     }
-                } else if (uiState.selectedSubject == SubjectCategory.MATHEMATICS ||
+                } else if (uiState.selectedSubject == SubjectCategory.MATHEMATICS_ALGEBRA) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                    ) {
+                        Text(
+                            text = if (isKhmer) "ពិជគណិត • គ្មានរូប" else "Algebra • Steps",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+                } else if (uiState.selectedSubject == SubjectCategory.MATHEMATICS_GEOMETRY ||
                     uiState.selectedSubject == SubjectCategory.HOME_ECONOMICS
                 ) {
                     Surface(

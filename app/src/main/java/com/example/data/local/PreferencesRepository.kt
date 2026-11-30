@@ -55,8 +55,7 @@ class PreferencesRepository(private val context: Context) {
 
         val grade = GradeLevel.entries.firstOrNull { it.id == prefs[Keys.GRADE_LEVEL] }
             ?: GradeLevel.UPPER_SECONDARY
-        val subject = SubjectCategory.entries.firstOrNull { it.id == prefs[Keys.SELECTED_SUBJECT] }
-            ?: SubjectCategory.ALL
+        val subject = SubjectCategory.fromId(prefs[Keys.SELECTED_SUBJECT])
         val autoSolve = prefs[Keys.AUTO_SOLVE_ON_ATTACH] ?: true
         val rawStoredApiKey = prefs[Keys.CUSTOM_GEMINI_API_KEY]?.trim().orEmpty()
         val customApiKey = ApiKeyCrypto.decrypt(rawStoredApiKey)

@@ -63,10 +63,12 @@ class CurriculumAndPolicyTest {
         val kh = CurriculumCatalog.findCountryByCode("KH")!!
         val sorted = CurriculumCatalog.sortedSubjectsForCountry(kh)
         assertEquals(SubjectCategory.ALL, sorted[0])
-        assertEquals(SubjectCategory.MATHEMATICS, sorted[1])
-        assertEquals(SubjectCategory.LITERATURE, sorted[2])
-        assertEquals(SubjectCategory.PHYSICS, sorted[3])
+        assertEquals(SubjectCategory.MATHEMATICS_ALGEBRA, sorted[1])
+        assertEquals(SubjectCategory.MATHEMATICS_GEOMETRY, sorted[2])
+        assertEquals(SubjectCategory.LITERATURE, sorted[3])
+        assertEquals(SubjectCategory.PHYSICS, sorted[4])
         assertTrue(sorted.contains(SubjectCategory.HOME_ECONOMICS))
+        assertEquals(SubjectCategory.MATHEMATICS_ALGEBRA, SubjectCategory.fromId("math"))
 
         val khLit = kh.prioritizedSubjects.first { it.subject == SubjectCategory.LITERATURE }
         assertEquals("ភាសាខ្មែរ", khLit.localSubjectTitle)
@@ -89,12 +91,16 @@ class CurriculumAndPolicyTest {
 
     @Test
     fun modelCatalogProvidesFiveDistinctModels() {
+        assertEquals(2, GeminiModelCatalog.engines.size)
+        assertEquals(
+            setOf("gemini-3.8-flash", "gemini-3.5-flash"),
+            GeminiModelCatalog.models.map { it.apiModelId }.toSet()
+        )
         assertEquals(5, GeminiModelCatalog.models.size)
         assertEquals(5, GeminiModelCatalog.models.map { it.id }.toSet().size)
-        assertEquals("gemini-3.8-flash", GeminiModelCatalog.defaultModel.id)
-        assertTrue(GeminiModelCatalog.models.any { it.id == "gemini-3.8-flash" })
-        assertTrue(GeminiModelCatalog.models.any { it.id == "gemini-2.5-pro" })
-        assertTrue(GeminiModelCatalog.models.any { it.id == "gemini-2.5-flash" })
+        assertEquals("gemini-3.8-flash", GeminiModelCatalog.defaultModel.apiModelId)
+        assertEquals("gemini-3.8-flash", GeminiModelCatalog.findById("gemini-3.8-flash").apiModelId)
+        assertEquals("gemini-3.5-flash", GeminiModelCatalog.findById("gemini-3.5-flash").apiModelId)
     }
 
     @Test
@@ -151,9 +157,9 @@ class CurriculumAndPolicyTest {
 
         val memories = listOf(
             LessonMemoryEntity(1, "Home Econ Sewing", "file", "sew.txt", SubjectCategory.HOME_ECONOMICS.id, "Cut sleeve pattern and fuse collar piece"),
-            LessonMemoryEntity(2, "Triangles", "url", "https://example.org/tri", SubjectCategory.MATHEMATICS.id, "Right triangle area formula and hypotenuse")
+            LessonMemoryEntity(2, "Triangles", "url", "https://example.org/tri", SubjectCategory.MATHEMATICS_GEOMETRY.id, "Right triangle area formula and hypotenuse")
         )
-        val ranked = LessonMemoryImporter.selectRelevantMemoriesForPrompt(memories, SubjectCategory.MATHEMATICS, "find triangle area")
+        val ranked = LessonMemoryImporter.selectRelevantMemoriesForPrompt(memories, SubjectCategory.MATHEMATICS_GEOMETRY, "find triangle area")
         assertEquals("Triangles", ranked.first().title)
     }
 
