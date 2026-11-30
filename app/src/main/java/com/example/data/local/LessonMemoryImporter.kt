@@ -106,7 +106,7 @@ object LessonMemoryImporter {
                 .url(httpUrl)
                 .cacheControl(CacheControl.FORCE_NETWORK)
                 .addHeader("Accept", "text/html, text/plain, application/xhtml+xml;q=0.9")
-                .addHeader("User-Agent", "DorsrayLomhat/1.4 (Educational Lesson Importer)")
+                .addHeader("User-Agent", "DorsrayLomhat/${com.example.BuildConfig.VERSION_NAME} (Educational Lesson Importer)")
                 .get()
                 .build()
 

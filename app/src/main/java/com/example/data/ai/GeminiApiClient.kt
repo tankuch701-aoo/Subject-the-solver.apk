@@ -78,7 +78,7 @@ class GeminiApiClient {
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
-    private val defaultFallbackModel = "gemini-2.5-flash"
+    private val fallbackModels = listOf("gemini-3.5-flash", "gemini-2.5-flash")
 
     companion object {
         private const val TAG = "GeminiApiClient"
@@ -360,31 +360,35 @@ class GeminiApiClient {
         }
     }
 
+    private fun isModelUnavailableResponse(code: Int, errBody: String): Boolean =
+        code == 404 ||
+            (code == 400 && (errBody.contains("not found", ignoreCase = true) ||
+                errBody.contains("not supported", ignoreCase = true)))
+
     private fun executeStreamWithFallback(
         apiKey: String,
         preferredModel: String,
         payloadJson: String
     ): okhttp3.Response {
-        val primaryResp = callStreamEndpoint(apiKey, preferredModel, payloadJson)
-        if (primaryResp.isSuccessful) return primaryResp
+        val candidates = (listOf(preferredModel) + fallbackModels).distinct()
+        var lastCode = 500
+        var lastErr = ""
 
-        val code = primaryResp.code
-        val errBody = primaryResp.body?.string().orEmpty()
-        primaryResp.close()
+        for (candidate in candidates) {
+            val resp = callStreamEndpoint(apiKey, candidate, payloadJson)
+            if (resp.isSuccessful) return resp
 
-        if (preferredModel != defaultFallbackModel &&
-            (code == 404 || (code == 400 && errBody.contains("not found", ignoreCase = true)))
-        ) {
-            Log.w(TAG, "Preferred model $preferredModel unavailable ($code), falling back to $defaultFallbackModel")
-            val fallbackResp = callStreamEndpoint(apiKey, defaultFallbackModel, payloadJson)
-            if (fallbackResp.isSuccessful) return fallbackResp
-            val fbCode = fallbackResp.code
-            val fbErr = parseApiErrorMessage(fallbackResp.body?.string().orEmpty(), fbCode)
-            fallbackResp.close()
-            throw GeminiApiException(fbCode, fbErr)
+            lastCode = resp.code
+            lastErr = resp.body?.string().orEmpty()
+            resp.close()
+
+            if (!isModelUnavailableResponse(lastCode, lastErr)) {
+                throw GeminiApiException(lastCode, parseApiErrorMessage(lastErr, lastCode))
+            }
+            Log.w(TAG, "Model $candidate unavailable ($lastCode), trying next fallback")
         }
 
-        throw GeminiApiException(code, parseApiErrorMessage(errBody, code))
+        throw GeminiApiException(lastCode, parseApiErrorMessage(lastErr, lastCode))
     }
 
     private fun executeUnaryWithFallback(
@@ -392,32 +396,27 @@ class GeminiApiClient {
         preferredModel: String,
         payloadJson: String
     ): String {
-        val primaryResp = callUnaryEndpoint(apiKey, preferredModel, payloadJson)
-        if (primaryResp.isSuccessful) {
-            val raw = primaryResp.body?.string().orEmpty()
-            primaryResp.close()
-            return extractTextFromCandidateJson(raw)
-        }
-        val code = primaryResp.code
-        val errBody = primaryResp.body?.string().orEmpty()
-        primaryResp.close()
+        val candidates = (listOf(preferredModel) + fallbackModels).distinct()
+        var lastCode = 500
+        var lastErr = ""
 
-        if (preferredModel != defaultFallbackModel &&
-            (code == 404 || (code == 400 && errBody.contains("not found", ignoreCase = true)))
-        ) {
-            val fallbackResp = callUnaryEndpoint(apiKey, defaultFallbackModel, payloadJson)
-            if (fallbackResp.isSuccessful) {
-                val raw = fallbackResp.body?.string().orEmpty()
-                fallbackResp.close()
+        for (candidate in candidates) {
+            val resp = callUnaryEndpoint(apiKey, candidate, payloadJson)
+            if (resp.isSuccessful) {
+                val raw = resp.body?.string().orEmpty()
+                resp.close()
                 return extractTextFromCandidateJson(raw)
             }
-            val fbCode = fallbackResp.code
-            val fbErr = parseApiErrorMessage(fallbackResp.body?.string().orEmpty(), fbCode)
-            fallbackResp.close()
-            throw GeminiApiException(fbCode, fbErr)
+            lastCode = resp.code
+            lastErr = resp.body?.string().orEmpty()
+            resp.close()
+
+            if (!isModelUnavailableResponse(lastCode, lastErr)) {
+                throw GeminiApiException(lastCode, parseApiErrorMessage(lastErr, lastCode))
+            }
         }
 
-        throw GeminiApiException(code, parseApiErrorMessage(errBody, code))
+        throw GeminiApiException(lastCode, parseApiErrorMessage(lastErr, lastCode))
     }
 
     private fun callStreamEndpoint(apiKey: String, model: String, payloadJson: String): okhttp3.Response {

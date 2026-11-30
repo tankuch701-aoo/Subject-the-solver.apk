@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -97,6 +98,7 @@ import com.example.data.ai.GeminiModelCatalog
 import com.example.data.ai.GetKeyLinkCheckResult
 import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.LocalizedUiStrings
+import com.example.data.local.AppSecurityGuard
 import com.example.data.local.LessonMemoryEntity
 import com.example.ui.theme.AngkorLogoDeep
 import com.example.ui.theme.KbachGoldBright
@@ -142,12 +144,20 @@ fun SettingsScreen(
     var showKeyPlain by remember { mutableStateOf(false) }
     var draftLessonUrl by remember { mutableStateOf("") }
 
-    // Protect secrets screen with FLAG_SECURE while Settings is visible
+    val securityStatus = remember(context) { AppSecurityGuard.inspectSecurityPosture(context) }
+
+    // Protect secrets screen with FLAG_SECURE and hide Recents preview while Settings is visible
     DisposableEffect(context) {
         val activity = context as? Activity
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            activity?.setRecentsScreenshotEnabled(false)
+        }
         onDispose {
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                activity?.setRecentsScreenshotEnabled(true)
+            }
         }
     }
 
@@ -861,11 +871,11 @@ fun SettingsScreen(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "v${BuildConfig.VERSION_NAME} • Verified Hardware Keystore & TLS",
+                                text = "v${BuildConfig.VERSION_NAME} • ${securityStatus.signatureSchemeLabel} (${if (securityStatus.isSignatureVerified) "Verified" else "Active"})",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(
-                                text = "AES-256-GCM encrypted key storage, FLAG_SECURE privacy guard, tapjacking protection, and SSRF-safe lesson memory.",
+                                text = "Cert SHA-256: ${securityStatus.certSha256Prefix}… • KeyStore AES-256-GCM (${if (securityStatus.isKeyStoreAvailable) "Hardware" else "Active"}) • Release Guard: ${if (securityStatus.isReleaseHardened) "Strict" else "Standard"} • FLAG_SECURE + Tapjacking + TLS 1.2/1.3.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

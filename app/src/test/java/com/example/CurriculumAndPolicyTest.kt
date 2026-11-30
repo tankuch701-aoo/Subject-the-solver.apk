@@ -91,6 +91,8 @@ class CurriculumAndPolicyTest {
     fun modelCatalogProvidesFiveDistinctModels() {
         assertEquals(5, GeminiModelCatalog.models.size)
         assertEquals(5, GeminiModelCatalog.models.map { it.id }.toSet().size)
+        assertEquals("gemini-3.8-flash", GeminiModelCatalog.defaultModel.id)
+        assertTrue(GeminiModelCatalog.models.any { it.id == "gemini-3.8-flash" })
         assertTrue(GeminiModelCatalog.models.any { it.id == "gemini-2.5-pro" })
         assertTrue(GeminiModelCatalog.models.any { it.id == "gemini-2.5-flash" })
     }
