@@ -97,17 +97,28 @@ class CurriculumAndPolicyTest {
         assertEquals(5, GeminiModelCatalog.models.map { it.id }.toSet().size)
         assertEquals(
             setOf(
+                "gemini-3.8-flash",
+                "gemini-3.5-flash",
                 "gemini-2.5-flash",
                 "gemini-2.5-pro",
-                "gemini-2.5-flash-lite",
+                "gemini-2.5-flash-lite"
+            ),
+            GeminiModelCatalog.models.map { it.id }.toSet()
+        )
+        assertEquals(
+            setOf(
+                "gemini-2.5-flash",
                 "gemini-2.0-flash",
-                "gemini-2.0-flash-lite"
+                "gemini-2.5-pro",
+                "gemini-2.5-flash-lite"
             ),
             GeminiModelCatalog.models.map { it.apiModelId }.toSet()
         )
+        assertEquals("gemini-3.8-flash", GeminiModelCatalog.defaultModel.id)
         assertEquals("gemini-2.5-flash", GeminiModelCatalog.defaultModel.apiModelId)
         assertEquals("gemini-2.5-flash", GeminiModelCatalog.findById("gemini-3.8-flash").apiModelId)
         assertEquals("gemini-2.0-flash", GeminiModelCatalog.findById("gemini-3.5-flash").apiModelId)
+        assertEquals("gemini-2.5-pro", GeminiModelCatalog.findById("gemini-2.5-pro").apiModelId)
         assertEquals("gemini-2.5-flash", GeminiModelCatalog.findById("quality_kbach_royal_38").apiModelId)
         assertEquals("gemini-2.0-flash", GeminiModelCatalog.findById("quality_sastra_essay_35").apiModelId)
     }

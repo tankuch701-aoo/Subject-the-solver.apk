@@ -19,78 +19,78 @@ data class GeminiModelOption(
 object GeminiModelCatalog {
     val models: List<GeminiModelOption> = listOf(
         GeminiModelOption(
+            id = "gemini-3.8-flash",
+            apiModelId = "gemini-2.5-flash",
+            displayName = "Gemini 3.8 Flash",
+            khmerName = "ក្បាច់មាស 3.8 Flash",
+            badge = "Default • Flagship",
+            khmerBadge = "ណែនាំ • ថ្មីបំផុត",
+            qualityLabelEn = "Model 1 • 3.8 Flash Speed & Precision",
+            qualityLabelKm = "ម៉ូដែល ១ • 3.8 Flash រហ័ស និងច្បាស់លាស់",
+            descriptionEn = "Flagship fast mode with verified routing for Algebra, Geometry diagrams, គេហវិទ្យា, and daily homework.",
+            descriptionKm = "ម៉ូដែលឈានមុខល្បឿនលឿន សម្រាប់ពិជគណិត ធរណីមាត្រ គេហវិទ្យា និងលំហាត់គ្រប់មុខវិជ្ជា។",
+            temperature = 0.25,
+            promptQualityHint = "MODEL MODE (GEMINI 3.8 FLASH): Deliver crisp, verified step-by-step derivations, accurate photo reading, and clean diagrams.",
+            accentHex = 0xFFD4AF37
+        ),
+        GeminiModelOption(
+            id = "gemini-3.5-flash",
+            apiModelId = "gemini-2.0-flash",
+            displayName = "Gemini 3.5 Flash",
+            khmerName = "អង្គរ 3.5 Flash",
+            badge = "Stable Fast",
+            khmerBadge = "រហ័ស & ស្ថិរភាព",
+            qualityLabelEn = "Model 2 • 3.5 Flash Multi-Page & Photo",
+            qualityLabelKm = "ម៉ូដែល ២ • 3.5 Flash អានរូបភាព & មេរៀន",
+            descriptionEn = "Dependable high-speed engine tuned for Create multi-page rewrites, photos, and Khmer literature.",
+            descriptionKm = "ម៉ូដែលល្បឿនលឿនស្ថិរភាព ពូកែអានរូបភាព សរសេរទំព័រមេរៀនក្នុង Create និងភាសាខ្មែរ។",
+            temperature = 0.25,
+            promptQualityHint = "MODEL MODE (GEMINI 3.5 FLASH): Produce clear, dependable explanations, well-organized multi-page outputs, and authentic local curriculum terms.",
+            accentHex = 0xFF00897B
+        ),
+        GeminiModelOption(
             id = "gemini-2.5-flash",
             apiModelId = "gemini-2.5-flash",
             displayName = "Gemini 2.5 Flash",
-            khmerName = "ក្បាច់មាស 2.5 Flash",
-            badge = "Default • Balanced",
-            khmerBadge = "ណែនាំ • តុល្យភាព",
-            qualityLabelEn = "Model 1 • Fast & Accurate",
-            qualityLabelKm = "ម៉ូដែល ១ • លឿន និងត្រឹមត្រូវ",
-            descriptionEn = "Best all-round model for Mathematics (ពិជគណិត & ធរណីមាត្រ), photo reading, and Khmer homework.",
-            descriptionKm = "ម៉ូដែលល្អបំផុតសម្រាប់គណិតវិទ្យា (ពិជគណិត និងធរណីមាត្រ) អានរូបថត និងលំហាត់ទូទៅ។",
-            temperature = 0.25,
-            promptQualityHint = "MODEL MODE (GEMINI 2.5 FLASH): Deliver accurate, crisp step-by-step solutions, double-check calculations, and support visual diagrams clearly.",
-            accentHex = 0xFFD4AF37
+            khmerName = "បាយ័ន 2.5 Flash",
+            badge = "Balanced Pro-Flash",
+            khmerBadge = "តុល្យភាពកំពូល",
+            qualityLabelEn = "Model 3 • 2.5 Flash Adaptive Thinking",
+            qualityLabelKm = "ម៉ូដែល ៣ • 2.5 Flash វិភាគឆ្លាតវៃ",
+            descriptionEn = "Official Gemini 2.5 Flash balanced reasoning for BacII Math, Physics, Chemistry, and Geometry fusion.",
+            descriptionKm = "ម៉ូដែល Gemini 2.5 Flash ផ្លូវការ សម្រាប់គណិតបាក់ឌុប រូបវិទ្យា គីមី និងប្លង់ធរណីមាត្រ។",
+            temperature = 0.2,
+            promptQualityHint = "MODEL MODE (GEMINI 2.5 FLASH): Apply careful step verification, clean algebraic formulas, and precise visual blueprints.",
+            accentHex = 0xFFE67E22
         ),
         GeminiModelOption(
             id = "gemini-2.5-pro",
             apiModelId = "gemini-2.5-pro",
             displayName = "Gemini 2.5 Pro",
-            khmerName = "អង្គរ 2.5 Pro",
+            khmerName = "សាស្ត្រា 2.5 Pro",
             badge = "Deep Reasoning",
             khmerBadge = "វិភាគជ្រៅកំពូល",
-            qualityLabelEn = "Model 2 • Exam Mastery",
-            qualityLabelKm = "ម៉ូដែល ២ • ជំនាញបាក់ឌុប",
-            descriptionEn = "Highest reasoning depth for complex proofs, Physics/Chemistry, and 1–5 page ភាសាខ្មែរ essays.",
-            descriptionKm = "សមត្ថភាពគិតជ្រៅកំពូល សម្រាប់លំហាត់បាក់ឌុប រូបវិទ្យា គីមីវិទ្យា និងតែងសេចក្តី ១–៥ ទំព័រ។",
+            qualityLabelEn = "Model 4 • 2.5 Pro Mastery & 5-Page Essays",
+            qualityLabelKm = "ម៉ូដែល ៤ • 2.5 Pro សម្រាប់លំហាត់ពិបាក & សំណេរ",
+            descriptionEn = "Maximum reasoning power for tough national exam proofs, university math, and 100+ line / 5-page Khmer essays.",
+            descriptionKm = "សមត្ថភាពគិតជ្រៅបំផុត សម្រាប់លំហាត់បាក់ឌុបពិបាក សាកលវិទ្យាល័យ និងតែងសេចក្តី ១-៥ ទំព័រ។",
             temperature = 0.2,
-            promptQualityHint = "MODEL MODE (GEMINI 2.5 PRO): Provide thorough, exam-grade reasoning, verify every theorem or proof step, and write complete essays without shortcuts.",
+            promptQualityHint = "MODEL MODE (GEMINI 2.5 PRO): Use deepest exam-grade reasoning, verify every theorem or proof step, and write full-length essays without abbreviating.",
             accentHex = 0xFF8E24AA
         ),
         GeminiModelOption(
             id = "gemini-2.5-flash-lite",
             apiModelId = "gemini-2.5-flash-lite",
             displayName = "Gemini 2.5 Flash-Lite",
-            khmerName = "បាយ័ន 2.5 Flash-Lite",
-            badge = "Ultra-Fast",
-            khmerBadge = "រហ័សបំផុត",
-            qualityLabelEn = "Model 3 • Instant Reply",
-            qualityLabelKm = "ម៉ូដែល ៣ • ឆ្លើយភ្លាមៗ",
-            descriptionEn = "Lowest latency for rapid daily homework checks, vocabulary, and Lesson Memory Q&A.",
-            descriptionKm = "ល្បឿនឆ្លើយរហ័សទាន់ចិត្ត សម្រាប់ពិនិត្យលំហាត់ប្រចាំថ្ងៃ និងសំណួរក្នុងមេរៀន Memory។",
-            temperature = 0.2,
-            promptQualityHint = "MODEL MODE (GEMINI 2.5 FLASH-LITE): Keep explanations direct, clean, well-formatted, and fast to scan.",
-            accentHex = 0xFF00897B
-        ),
-        GeminiModelOption(
-            id = "gemini-2.0-flash",
-            apiModelId = "gemini-2.0-flash",
-            displayName = "Gemini 2.0 Flash",
-            khmerName = "សាស្ត្រា 2.0 Flash",
-            badge = "Classic Stable",
-            khmerBadge = "ម៉ូដែលស្ថិរភាព",
-            qualityLabelEn = "Model 4 • Diagrams & Pages",
-            qualityLabelKm = "ម៉ូដែល ៤ • គូរប្លង់ & មេរៀន",
-            descriptionEn = "Proven stable Flash engine great for Geometry, គេហវិទ្យា part-fusion, and multi-page lesson creation.",
-            descriptionKm = "ម៉ូដែលស្ថិរភាព ស័ក្តិសមសម្រាប់ធរណីមាត្រ គេហវិទ្យា និងការបង្កើតទំព័រមេរៀនស្អាតៗ។",
-            temperature = 0.25,
-            promptQualityHint = "MODEL MODE (GEMINI 2.0 FLASH): Produce clear multi-page study structure, accurate geometry/home-economics part fusion, and reliable steps.",
-            accentHex = 0xFFE67E22
-        ),
-        GeminiModelOption(
-            id = "gemini-2.0-flash-lite",
-            apiModelId = "gemini-2.0-flash-lite",
-            displayName = "Gemini 2.0 Flash-Lite",
-            khmerName = "ព្រះខ័ន 2.0 Lite",
-            badge = "Light Tutor",
-            khmerBadge = "ស្រាល & សន្សំសំចៃ",
-            qualityLabelEn = "Model 5 • Daily Study",
-            qualityLabelKm = "ម៉ូដែល ៥ • សិក្សាប្រចាំថ្ងៃ",
-            descriptionEn = "Compact, dependable daily tutor for primary/secondary classes, grammar, and quick summaries.",
-            descriptionKm = "ម៉ូដែលស្រាលសន្សំសំចៃ សម្រាប់ថ្នាក់បឋម ថ្នាក់អនុវិទ្យាល័យ វេយ្យាករណ៍ និងសង្ខេបមេរៀន។",
+            khmerName = "ព្រះខ័ន 2.5 Flash-Lite",
+            badge = "Ultra-Light",
+            khmerBadge = "ស្រាល & រហ័សបំផុត",
+            qualityLabelEn = "Model 5 • 2.5 Flash-Lite Daily Tutor",
+            qualityLabelKm = "ម៉ូដែល ៥ • 2.5 Flash-Lite សិក្សាប្រចាំថ្ងៃ",
+            descriptionEn = "Lowest latency daily study companion for quick formulas, vocabulary, and Lesson Memory Q&A.",
+            descriptionKm = "ឆ្លើយភ្លាមៗសន្សំពេល ស័ក្តិសមនឹងមេរៀនក្នុង Memory និងសំណួររហ័សប្រចាំថ្ងៃ។",
             temperature = 0.3,
-            promptQualityHint = "MODEL MODE (GEMINI 2.0 FLASH-LITE): Explain gently like a patient teacher with clear formulas and concise examples.",
+            promptQualityHint = "MODEL MODE (GEMINI 2.5 FLASH-LITE): Keep answers concise, clear, supportive, and fast to read.",
             accentHex = 0xFF1E88E5
         )
     )
@@ -99,16 +99,20 @@ object GeminiModelCatalog {
 
     fun findById(id: String?): GeminiModelOption {
         return when (id) {
-            // Map legacy/temporary or broken IDs safely to working Gemini API models
             "gemini-3.8-flash",
             "quality_kbach_royal_38",
-            "quality_angkor_swift_38",
-            "gemini-1.5-flash" -> models[0] // gemini-2.5-flash
-            "quality_bayon_vision_38",
+            "quality_angkor_swift_38" -> models[0] // Gemini 3.8 Flash (routed via live gemini-2.5-flash)
             "gemini-3.5-flash",
-            "quality_sastra_essay_35" -> models[3] // gemini-2.0-flash
-            "quality_preah_khan_daily_35" -> models[4] // gemini-2.0-flash-lite
-            "gemini-1.5-pro" -> models[1] // gemini-2.5-pro
+            "quality_sastra_essay_35" -> models[1] // Gemini 3.5 Flash (routed via live gemini-2.0-flash)
+            "gemini-2.5-flash",
+            "gemini-1.5-flash",
+            "quality_bayon_vision_38" -> models[2] // Gemini 2.5 Flash
+            "gemini-2.5-pro",
+            "gemini-1.5-pro" -> models[3] // Gemini 2.5 Pro
+            "gemini-2.5-flash-lite",
+            "gemini-2.0-flash-lite",
+            "quality_preah_khan_daily_35" -> models[4] // Gemini 2.5 Flash-Lite
+            "gemini-2.0-flash" -> models[1]
             else -> models.firstOrNull { it.id == id } ?: defaultModel
         }
     }

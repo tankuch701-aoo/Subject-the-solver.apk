@@ -85,6 +85,7 @@ fun AuthGateScreen(
     pendingProfilePhotoPath: String?,
     onPickProfilePhoto: () -> Unit,
     onSelectLanguage: (String) -> Unit,
+    onOpenTutorial: () -> Unit,
     onSignIn: (email: String, password: String) -> Unit,
     onSignUp: (name: String, email: String, password: String, confirmPassword: String) -> Unit,
     onClearError: () -> Unit
@@ -119,20 +120,31 @@ fun AuthGateScreen(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = isKhmer,
-                    onClick = { onSelectLanguage("km") },
-                    label = { Text("ភាសាខ្មែរ") }
-                )
-                Spacer(modifier = Modifier.size(8.dp))
-                FilterChip(
-                    selected = !isKhmer,
-                    onClick = { onSelectLanguage("en") },
-                    label = { Text("English") }
-                )
+                TextButton(onClick = onOpenTutorial) {
+                    Text(
+                        text = strings.viewTutorialAgain,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = KbachGoldBright,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = isKhmer,
+                        onClick = { onSelectLanguage("km") },
+                        label = { Text("ភាសាខ្មែរ") }
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    FilterChip(
+                        selected = !isKhmer,
+                        onClick = { onSelectLanguage("en") },
+                        label = { Text("English") }
+                    )
+                }
             }
 
             Image(

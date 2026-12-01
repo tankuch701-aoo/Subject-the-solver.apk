@@ -26,6 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.AttachmentStorage
 import com.example.ui.SolverViewModel
+import com.example.ui.components.TutorialPopupDialog
 import com.example.ui.screens.AuthGateScreen
 import com.example.ui.screens.SolverScreen
 import com.example.ui.theme.AngkorLogoDeep
@@ -185,6 +186,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     uiState.currentUser == null -> {
+                        var showPreAuthTutorial by remember { mutableStateOf(false) }
                         AuthGateScreen(
                             strings = uiState.strings,
                             languageCode = uiState.languageCode,
@@ -193,12 +195,25 @@ class MainActivity : ComponentActivity() {
                             pendingProfilePhotoPath = uiState.pendingAuthProfilePath,
                             onPickProfilePhoto = ::launchProfilePhotoPicker,
                             onSelectLanguage = viewModel::selectLanguage,
+                            onOpenTutorial = { showPreAuthTutorial = true },
                             onSignIn = viewModel::signInLocalAccount,
                             onSignUp = { name, email, pwd, confirm ->
                                 viewModel.signUpLocalAccount(name, email, pwd, confirm)
                             },
                             onClearError = viewModel::clearAuthError
                         )
+                        if (showPreAuthTutorial) {
+                            TutorialPopupDialog(
+                                strings = uiState.strings,
+                                languageCode = uiState.languageCode,
+                                onSelectLanguage = viewModel::selectLanguage,
+                                onOpenSettingsForApiKey = { showPreAuthTutorial = false },
+                                onOkDismiss = { dontShow ->
+                                    showPreAuthTutorial = false
+                                    if (dontShow) viewModel.dismissTutorial(true)
+                                }
+                            )
+                        }
                     }
 
                     else -> {
