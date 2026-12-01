@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.ai.GeminiModelCatalog
@@ -26,7 +27,9 @@ data class UserPreferences(
     val autoSolveOnAttach: Boolean,
     val customGeminiApiKey: String,
     val selectedModelId: String,
-    val essayLength: KhmerEssayLength
+    val essayLength: KhmerEssayLength,
+    val loggedInUserId: Long?,
+    val hideOnboardingTutorial: Boolean
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -40,6 +43,8 @@ class PreferencesRepository(private val context: Context) {
         val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
         val SELECTED_MODEL_ID = stringPreferencesKey("selected_model_id")
         val ESSAY_LENGTH = stringPreferencesKey("khmer_essay_length")
+        val LOGGED_IN_USER_ID = longPreferencesKey("logged_in_user_id")
+        val HIDE_ONBOARDING_TUTORIAL = booleanPreferencesKey("hide_onboarding_tutorial")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -61,6 +66,8 @@ class PreferencesRepository(private val context: Context) {
         val customApiKey = ApiKeyCrypto.decrypt(rawStoredApiKey)
         val modelId = GeminiModelCatalog.findById(prefs[Keys.SELECTED_MODEL_ID]).id
         val essayLength = KhmerEssayLength.fromId(prefs[Keys.ESSAY_LENGTH])
+        val loggedInUserId = prefs[Keys.LOGGED_IN_USER_ID]?.takeIf { it > 0L }
+        val hideTutorial = prefs[Keys.HIDE_ONBOARDING_TUTORIAL] ?: false
 
         UserPreferences(
             countryCode = safeCountry,
@@ -71,7 +78,9 @@ class PreferencesRepository(private val context: Context) {
             autoSolveOnAttach = autoSolve,
             customGeminiApiKey = customApiKey,
             selectedModelId = modelId,
-            essayLength = essayLength
+            essayLength = essayLength,
+            loggedInUserId = loggedInUserId,
+            hideOnboardingTutorial = hideTutorial
         )
     }
 
@@ -137,6 +146,22 @@ class PreferencesRepository(private val context: Context) {
     suspend fun updateEssayLength(length: KhmerEssayLength) {
         context.dataStore.edit { prefs ->
             prefs[Keys.ESSAY_LENGTH] = length.id
+        }
+    }
+
+    suspend fun setLoggedInUserId(userId: Long?) {
+        context.dataStore.edit { prefs ->
+            if (userId == null || userId <= 0L) {
+                prefs.remove(Keys.LOGGED_IN_USER_ID)
+            } else {
+                prefs[Keys.LOGGED_IN_USER_ID] = userId
+            }
+        }
+    }
+
+    suspend fun setHideOnboardingTutorial(hide: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.HIDE_ONBOARDING_TUTORIAL] = hide
         }
     }
 }

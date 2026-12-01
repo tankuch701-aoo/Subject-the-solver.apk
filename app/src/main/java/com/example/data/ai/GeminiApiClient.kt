@@ -78,7 +78,7 @@ class GeminiApiClient {
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
-    private val fallbackModels = listOf("gemini-3.5-flash", "gemini-2.5-flash")
+    private val fallbackModels = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite")
 
     companion object {
         private const val TAG = "GeminiApiClient"
@@ -363,10 +363,108 @@ class GeminiApiClient {
         }
     }
 
+    suspend fun generateCleanLessonPages(
+        customApiKey: String,
+        modelId: String,
+        title: String,
+        subjectName: String,
+        targetPages: Int,
+        sourceNotes: String,
+        imagePaths: List<String>,
+        country: CountryCurriculum,
+        languageCode: String
+    ): String = withContext(Dispatchers.IO) {
+        val effectiveKey = resolveEffectiveApiKey(customApiKey)
+        if (effectiveKey.isEmpty()) {
+            throw MissingGeminiApiKeyException()
+        }
+
+        val safePages = targetPages.coerceIn(1, 10)
+        val langInfo = CurriculumCatalog.findLanguageByCode(languageCode)
+        val langLabel = langInfo?.let { "${it.englishName} (${it.nativeName})" } ?: "Khmer / English"
+        val isKhmer = country.countryCode == "KH" || languageCode.equals("km", ignoreCase = true)
+        val noSignRule = if (isKhmer) {
+            "STRICT FORMATTING: NEVER use '*', '#', '{', or '}' anywhere. Use Unicode powers (x², x³), '×', '÷', and Khmer numerals (១., ២., ៣.)."
+        } else {
+            "Use clean readable headings without cluttered symbols."
+        }
+
+        val systemInstruction = """
+            You are an expert lesson editor and homework solution publisher for "ដោះស្រាយលំហាត់".
+            Your job is to read the user's attached pictures of solved problems, handwritten notes, or textbook pages and REWRITE / REGENERATE them into clean, crystal-clear, publication-ready study pages.
+            - Target Language: $langLabel.
+            - Subject: $subjectName.
+            - Country Curriculum Context: ${country.nameEn} (${country.authorityName}).
+            - Requested Output Pages: $safePages clean page(s), labeled clearly as "${if (isKhmer) "ទំព័រទី ១" else "Page 1"}", "${if (isKhmer) "ទំព័រទី ២" else "Page 2"}", etc.
+            - Carefully transcribe every equation, geometry label, diagram takeaway, and solution step visible in the attached images, correct messy handwriting/layout, and organize into easy-to-study steps and final answers.
+            - If multiple images are provided, synthesize ALL pages accurately and reference which image/part corresponds to each page.
+            - $noSignRule
+            - Thailand and Thai language are strictly not allowed.
+        """.trimIndent()
+
+        val parts = JSONArray()
+        val maxAttachmentBytes = 12L * 1024L * 1024L
+        imagePaths.take(10).forEachIndexed { idx, path ->
+            val file = File(path)
+            if (file.exists() && file.isFile && file.length() in 1L..maxAttachmentBytes) {
+                val bytes = file.readBytes()
+                val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                parts.put(JSONObject().apply {
+                    put("inline_data", JSONObject().apply {
+                        put("mime_type", "image/jpeg")
+                        put("data", b64)
+                    })
+                })
+                parts.put(JSONObject().put("text", "Attached Picture #${idx + 1}"))
+            }
+        }
+
+        val promptText = buildString {
+            appendLine("Lesson / Problem Title: ${title.ifBlank { "Untitled Study Lesson" }}")
+            appendLine("Subject: $subjectName")
+            appendLine("Target Clear Pages: $safePages")
+            if (sourceNotes.isNotBlank()) {
+                appendLine("Student Notes / Instructions:")
+                appendLine(sourceNotes)
+            } else {
+                appendLine("Read all attached images and rewrite them into clean, well-structured study pages.")
+            }
+        }
+        parts.put(JSONObject().put("text", promptText))
+
+        val modelProfile = GeminiModelCatalog.findById(modelId)
+        val root = JSONObject().apply {
+            put("system_instruction", JSONObject().apply {
+                put("parts", JSONArray().apply {
+                    put(JSONObject().put("text", systemInstruction))
+                })
+            })
+            put("contents", JSONArray().apply {
+                put(JSONObject().apply {
+                    put("role", "user")
+                    put("parts", parts)
+                })
+            })
+            put("generationConfig", JSONObject().apply {
+                put("temperature", 0.25)
+                put("maxOutputTokens", 32768)
+            })
+        }
+
+        val raw = executeUnaryWithFallback(effectiveKey, modelProfile.apiModelId, root.toString())
+        val cleaned = KhmerOutputSanitizer.sanitizeIfKhmer(raw, country.countryCode, languageCode)
+        if (cleaned.isBlank()) {
+            throw GeminiApiException(500, "AI returned empty lesson content. Please try again.")
+        }
+        cleaned
+    }
+
     private fun isModelUnavailableResponse(code: Int, errBody: String): Boolean =
         code == 404 ||
             (code == 400 && (errBody.contains("not found", ignoreCase = true) ||
-                errBody.contains("not supported", ignoreCase = true)))
+                errBody.contains("not supported", ignoreCase = true) ||
+                errBody.contains("deprecated", ignoreCase = true) ||
+                errBody.contains("invalid model", ignoreCase = true)))
 
     private fun executeStreamWithFallback(
         apiKey: String,

@@ -1,0 +1,642 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.data.curriculum.LocalizedUiStrings
+import com.example.data.local.LocalUserEntity
+import com.example.ui.theme.AngkorLogoDeep
+import com.example.ui.theme.KbachGoldBright
+import java.io.File
+
+@Composable
+fun AuthGateScreen(
+    strings: LocalizedUiStrings,
+    languageCode: String,
+    isProcessing: Boolean,
+    authError: String?,
+    pendingProfilePhotoPath: String?,
+    onPickProfilePhoto: () -> Unit,
+    onSelectLanguage: (String) -> Unit,
+    onSignIn: (email: String, password: String) -> Unit,
+    onSignUp: (name: String, email: String, password: String, confirmPassword: String) -> Unit,
+    onClearError: () -> Unit
+) {
+    val isKhmer = languageCode.equals("km", ignoreCase = true)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        AngkorLogoDeep,
+                        Color(0xFF4F0E1F),
+                        MaterialTheme.colorScheme.background
+                    )
+                )
+            )
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .navigationBarsPadding()
+            .imePadding(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = isKhmer,
+                    onClick = { onSelectLanguage("km") },
+                    label = { Text("ភាសាខ្មែរ") }
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                FilterChip(
+                    selected = !isKhmer,
+                    onClick = { onSelectLanguage("en") },
+                    label = { Text("English") }
+                )
+            }
+
+            Image(
+                painter = painterResource(id = R.drawable.img_khmer_logo),
+                contentDescription = strings.appTitle,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(82.dp)
+                    .clip(RoundedCornerShape(22.dp))
+            )
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = strings.appTitle,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = KbachGoldBright
+                )
+                Text(
+                    text = strings.authWelcomeTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White
+                )
+                Text(
+                    text = strings.authSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.25.dp, KbachGoldBright.copy(alpha = 0.6f)),
+                tonalElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                AuthFormContent(
+                    strings = strings,
+                    isProcessing = isProcessing,
+                    authError = authError,
+                    pendingProfilePhotoPath = pendingProfilePhotoPath,
+                    onPickProfilePhoto = onPickProfilePhoto,
+                    onSignIn = onSignIn,
+                    onSignUp = onSignUp,
+                    onClearError = onClearError
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Security,
+                    contentDescription = null,
+                    tint = KbachGoldBright,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = strings.authNoFirebaseNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AccountProfileDialog(
+    user: LocalUserEntity?,
+    strings: LocalizedUiStrings,
+    isProcessing: Boolean,
+    authError: String?,
+    pendingProfilePhotoPath: String?,
+    onPickProfilePhoto: () -> Unit,
+    onSignIn: (email: String, password: String) -> Unit,
+    onSignUp: (name: String, email: String, password: String, confirmPassword: String) -> Unit,
+    onSignOut: () -> Unit,
+    onClearError: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var showSwitchAuthForm by remember { mutableStateOf(user == null) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.5.dp, KbachGoldBright.copy(alpha = 0.65f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .widthIn(max = 520.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_khmer_logo),
+                            contentDescription = strings.appTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                        )
+                        Text(
+                            text = strings.authAccountDialogTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = strings.close)
+                    }
+                }
+
+                if (user != null && !showSwitchAuthForm) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = AngkorLogoDeep,
+                        border = BorderStroke(1.dp, KbachGoldBright.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            ProfileAvatarBox(
+                                imagePath = user.profileImagePath,
+                                fallbackName = user.name,
+                                sizeDp = 64,
+                                onClick = onPickProfilePhoto
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = user.name,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = KbachGoldBright,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = user.email,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                TextButton(
+                                    onClick = onPickProfilePhoto,
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                                ) {
+                                    Text(
+                                        text = strings.authUploadProfilePhoto,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = KbachGoldBright
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showSwitchAuthForm = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("${strings.authSignInTab} / ${strings.authSignUpTab}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Button(
+                            onClick = {
+                                onSignOut()
+                                onDismiss()
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("account_sign_out_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(strings.authSignOut, maxLines = 1)
+                        }
+                    }
+                } else {
+                    if (user != null) {
+                        TextButton(onClick = { showSwitchAuthForm = false }) {
+                            Text("← ${user.name}")
+                        }
+                    }
+                    AuthFormContent(
+                        strings = strings,
+                        isProcessing = isProcessing,
+                        authError = authError,
+                        pendingProfilePhotoPath = pendingProfilePhotoPath,
+                        onPickProfilePhoto = onPickProfilePhoto,
+                        onSignIn = { email, pwd ->
+                            onSignIn(email, pwd)
+                        },
+                        onSignUp = { name, email, pwd, confirm ->
+                            onSignUp(name, email, pwd, confirm)
+                        },
+                        onClearError = onClearError
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthFormContent(
+    strings: LocalizedUiStrings,
+    isProcessing: Boolean,
+    authError: String?,
+    pendingProfilePhotoPath: String?,
+    onPickProfilePhoto: () -> Unit,
+    onSignIn: (email: String, password: String) -> Unit,
+    onSignUp: (name: String, email: String, password: String, confirmPassword: String) -> Unit,
+    onClearError: () -> Unit
+) {
+    var isSignUpMode by remember { mutableStateOf(true) }
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                onClick = {
+                    isSignUpMode = false
+                    onClearError()
+                },
+                shape = RoundedCornerShape(12.dp),
+                color = if (!isSignUpMode) AngkorLogoDeep else MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(
+                    1.dp,
+                    if (!isSignUpMode) KbachGoldBright else Color.Transparent
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("auth_tab_sign_in")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = strings.authSignInTab,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = if (!isSignUpMode) KbachGoldBright else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Surface(
+                onClick = {
+                    isSignUpMode = true
+                    onClearError()
+                },
+                shape = RoundedCornerShape(12.dp),
+                color = if (isSignUpMode) AngkorLogoDeep else MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(
+                    1.dp,
+                    if (isSignUpMode) KbachGoldBright else Color.Transparent
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("auth_tab_sign_up")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = strings.authSignUpTab,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = if (isSignUpMode) KbachGoldBright else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        if (isSignUpMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ProfileAvatarBox(
+                    imagePath = pendingProfilePhotoPath,
+                    fallbackName = name.ifBlank { "?" },
+                    sizeDp = 64,
+                    onClick = onPickProfilePhoto
+                )
+                OutlinedButton(
+                    onClick = onPickProfilePhoto,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("auth_upload_profile_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AddAPhoto,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(strings.authUploadProfilePhoto, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = {
+                    name = it
+                    onClearError()
+                },
+                label = { Text(strings.authNameLabel) },
+                leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("auth_name_input")
+            )
+        }
+
+        OutlinedTextField(
+            value = email,
+            onValueChange = {
+                email = it
+                onClearError()
+            },
+            label = { Text(strings.authEmailLabel) },
+            leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("auth_email_input")
+        )
+
+        OutlinedTextField(
+            value = password,
+            onValueChange = {
+                password = it
+                onClearError()
+            },
+            label = { Text(strings.authPasswordLabel) },
+            leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+            trailingIcon = {
+                IconButton(onClick = { showPassword = !showPassword }) {
+                    Icon(
+                        imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = "Toggle password"
+                    )
+                }
+            },
+            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("auth_password_input")
+        )
+
+        if (isSignUpMode) {
+            OutlinedTextField(
+                value = confirmPassword,
+                onValueChange = {
+                    confirmPassword = it
+                    onClearError()
+                },
+                label = { Text(strings.authConfirmPasswordLabel) },
+                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("auth_confirm_password_input")
+            )
+        }
+
+        if (!authError.isNullOrBlank()) {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = authError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+
+        Button(
+            onClick = {
+                if (isSignUpMode) {
+                    onSignUp(name, email, password, confirmPassword)
+                } else {
+                    onSignIn(email, password)
+                }
+            },
+            enabled = !isProcessing,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = AngkorLogoDeep,
+                contentColor = KbachGoldBright
+            ),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .testTag("auth_submit_button")
+        ) {
+            if (isProcessing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = KbachGoldBright
+                )
+            } else {
+                Text(
+                    text = if (isSignUpMode) strings.authSubmitSignUp else strings.authSubmitSignIn,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ProfileAvatarBox(
+    imagePath: String?,
+    fallbackName: String,
+    sizeDp: Int = 40,
+    onClick: (() -> Unit)? = null
+) {
+    val file = imagePath?.let { File(it) }?.takeIf { it.exists() && it.isFile }
+    val initial = fallbackName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "U"
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .background(KbachGoldBright.copy(alpha = 0.22f))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        if (file != null) {
+            AsyncImage(
+                model = file,
+                contentDescription = fallbackName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = initial,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = KbachGoldBright
+            )
+        }
+    }
+}

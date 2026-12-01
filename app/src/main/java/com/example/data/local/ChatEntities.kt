@@ -51,3 +51,55 @@ data class LessonMemoryEntity(
     val extractedText: String,
     val createdAt: Long = System.currentTimeMillis()
 )
+
+@Entity(
+    tableName = "local_users",
+    indices = [Index(value = ["email"], unique = true)]
+)
+data class LocalUserEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val email: String,
+    val passwordHash: String,
+    val profileImagePath: String? = null,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "created_lesson_posts",
+    indices = [Index(value = ["authorUserId"]), Index(value = ["isPublic"])]
+)
+data class CreatedLessonPostEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val authorUserId: Long,
+    val authorName: String,
+    val authorAvatarPath: String? = null,
+    val title: String,
+    val subjectId: String,
+    val sourceNotes: String,
+    val imagePathsJoined: String, // JSON array string of local attachment paths
+    val generatedPagesContent: String,
+    val pageCount: Int,
+    val isPublic: Boolean,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    fun imagePathsList(): List<String> = decodeImagePaths(imagePathsJoined)
+
+    companion object {
+        private const val DELIMITER = "\u001F"
+
+        fun encodeImagePaths(paths: List<String>): String =
+            paths.map { it.replace(DELIMITER, "").trim() }
+                .filter { it.isNotBlank() }
+                .joinToString(DELIMITER)
+
+        fun decodeImagePaths(encoded: String): List<String> {
+            if (encoded.isBlank()) return emptyList()
+            return if (encoded.contains(DELIMITER)) {
+                encoded.split(DELIMITER).filter { it.isNotBlank() }
+            } else {
+                encoded.lines().filter { it.isNotBlank() }
+            }
+        }
+    }
+}

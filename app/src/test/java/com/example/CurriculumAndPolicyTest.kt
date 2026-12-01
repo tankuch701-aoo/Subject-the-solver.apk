@@ -10,8 +10,10 @@ import com.example.data.curriculum.RegionPolicy
 import com.example.data.curriculum.SlashCommandHelper
 import com.example.data.curriculum.SubjectCategory
 import com.example.data.curriculum.VisualBlueprintParser
+import com.example.data.local.CreatedLessonPostEntity
 import com.example.data.local.LessonMemoryEntity
 import com.example.data.local.LessonMemoryImporter
+import com.example.data.local.PasswordHasher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -90,17 +92,42 @@ class CurriculumAndPolicyTest {
     }
 
     @Test
-    fun modelCatalogProvidesFiveDistinctModels() {
-        assertEquals(2, GeminiModelCatalog.engines.size)
-        assertEquals(
-            setOf("gemini-3.8-flash", "gemini-3.5-flash"),
-            GeminiModelCatalog.models.map { it.apiModelId }.toSet()
-        )
+    fun modelCatalogProvidesFiveWorkingModelsAndMapsLegacyIds() {
         assertEquals(5, GeminiModelCatalog.models.size)
         assertEquals(5, GeminiModelCatalog.models.map { it.id }.toSet().size)
-        assertEquals("gemini-3.8-flash", GeminiModelCatalog.defaultModel.apiModelId)
-        assertEquals("gemini-3.8-flash", GeminiModelCatalog.findById("gemini-3.8-flash").apiModelId)
-        assertEquals("gemini-3.5-flash", GeminiModelCatalog.findById("gemini-3.5-flash").apiModelId)
+        assertEquals(
+            setOf(
+                "gemini-2.5-flash",
+                "gemini-2.5-pro",
+                "gemini-2.5-flash-lite",
+                "gemini-2.0-flash",
+                "gemini-2.0-flash-lite"
+            ),
+            GeminiModelCatalog.models.map { it.apiModelId }.toSet()
+        )
+        assertEquals("gemini-2.5-flash", GeminiModelCatalog.defaultModel.apiModelId)
+        assertEquals("gemini-2.5-flash", GeminiModelCatalog.findById("gemini-3.8-flash").apiModelId)
+        assertEquals("gemini-2.0-flash", GeminiModelCatalog.findById("gemini-3.5-flash").apiModelId)
+        assertEquals("gemini-2.5-flash", GeminiModelCatalog.findById("quality_kbach_royal_38").apiModelId)
+        assertEquals("gemini-2.0-flash", GeminiModelCatalog.findById("quality_sastra_essay_35").apiModelId)
+    }
+
+    @Test
+    fun passwordHasherProducesSaltedPbkdf2HashesAndRejectsWrongPassword() {
+        val hash1 = PasswordHasher.hashPassword("KhmerStudy#2026")
+        val hash2 = PasswordHasher.hashPassword("KhmerStudy#2026")
+        assertTrue(hash1.startsWith("pbkdf2_sha256$120000$"))
+        assertFalse(hash1 == hash2) // Unique per-user salt
+        assertTrue(PasswordHasher.verifyPassword("KhmerStudy#2026", hash1))
+        assertFalse(PasswordHasher.verifyPassword("WrongPassword", hash1))
+    }
+
+    @Test
+    fun createdLessonPostEncodesAndDecodesMultipleImagePaths() {
+        val paths = listOf("/files/attachments/p1.jpg", "/files/attachments/p 2.jpg")
+        val encoded = CreatedLessonPostEntity.encodeImagePaths(paths)
+        val decoded = CreatedLessonPostEntity.decodeImagePaths(encoded)
+        assertEquals(paths, decoded)
     }
 
     @Test

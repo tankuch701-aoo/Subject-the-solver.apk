@@ -94,7 +94,6 @@ import com.example.R
 import com.example.data.ai.ApiKeyCheckResult
 import com.example.data.ai.ApiKeySource
 import com.example.data.ai.GeminiApiClient
-import com.example.data.ai.GeminiEngine
 import com.example.data.ai.GeminiModelCatalog
 import com.example.data.ai.GetKeyLinkCheckResult
 import com.example.data.curriculum.KhmerEssayLength
@@ -133,6 +132,7 @@ fun SettingsScreen(
     onImportLessonUrlClick: (String) -> Unit,
     onDeleteLessonMemory: (Long) -> Unit,
     onOpenCountryLanguageSettings: () -> Unit,
+    onOpenTutorial: () -> Unit,
     onClose: () -> Unit
 ) {
     BackHandler(onBack = onClose)
@@ -291,60 +291,15 @@ fun SettingsScreen(
                     }
                 }
 
-                // SECTION 1: 2 AI MODELS (3.8 & 3.5 FLASH) + 5 BEAUTIFUL QUALITY UI CARDS
+                // SECTION 1: 5 VERIFIED GEMINI AI MODELS (KHMER HERITAGE UI)
                 val activeProfile = GeminiModelCatalog.findById(selectedModelId)
-                val activeEngine = GeminiEngine.fromApiModelId(activeProfile.apiModelId)
 
                 SettingsSectionCard(
                     title = strings.modelSectionTitle,
                     subtitle = strings.modelSectionSubtitle,
                     icon = Icons.Rounded.AutoAwesome
                 ) {
-                    // 2 AI Engine Pills (only Gemini 3.8 Flash and Gemini 3.5 Flash)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        GeminiModelCatalog.engines.forEach { engine ->
-                            val isEngineActive = engine == activeEngine
-                            Surface(
-                                onClick = {
-                                    onSelectModel(GeminiModelCatalog.defaultOptionForEngine(engine).id)
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isEngineActive) AngkorLogoDeep else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                border = BorderStroke(
-                                    width = if (isEngineActive) 1.75.dp else 1.dp,
-                                    color = if (isEngineActive) KbachGoldBright else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("engine_chip_${engine.apiModelId}")
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = if (isKhmer) engine.titleKm else engine.titleEn,
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = if (isEngineActive) KbachGoldBright else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (isKhmer) engine.badgeKm else engine.badgeEn,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isEngineActive) Color.White.copy(alpha = 0.88f)
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 5 Beautiful Quality Cards powered by the 2 AI Engines
+                    // 5 Beautiful Gemini AI Model Cards
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         GeminiModelCatalog.models.forEachIndexed { index, model ->
                             val isSelected = model.id == activeProfile.id
@@ -906,6 +861,25 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.size(8.dp))
                         Text(strings.countryAndLanguageTitle)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            onClose()
+                            onOpenTutorial()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_open_tutorial_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoStories,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(strings.viewTutorialAgain)
                     }
                 }
 

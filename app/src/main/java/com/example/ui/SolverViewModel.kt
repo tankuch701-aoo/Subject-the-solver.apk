@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Application
 import android.net.Uri
 import android.util.Log
+import android.util.Patterns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.ApiKeyCheckResult
@@ -24,11 +25,15 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.AttachmentStorage
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
+import com.example.data.local.CreatedLessonPostEntity
 import com.example.data.local.LessonMemoryEntity
 import com.example.data.local.LessonMemoryImporter
+import com.example.data.local.LocalUserEntity
+import com.example.data.local.PasswordHasher
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.PreparedAttachment
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +45,14 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+
+enum class MainContentTab {
+    CHAT,
+    CREATE,
+    ONLINE_LIST
+}
 
 data class SolverUiState(
     val country: CountryCurriculum = CurriculumCatalog.countries.first(),
@@ -53,6 +65,7 @@ data class SolverUiState(
     val essayLength: KhmerEssayLength = KhmerEssayLength.STANDARD,
     val strings: LocalizedUiStrings = AppStrings.forLanguage("km"),
     val sortedSubjects: List<SubjectCategory> = CurriculumCatalog.sortedSubjectsForCountry(CurriculumCatalog.countries.first()),
+    val activeMainTab: MainContentTab = MainContentTab.CHAT,
     val activeSessionId: Long? = null,
     val inputText: String = "",
     val pendingAttachment: PreparedAttachment? = null,
@@ -71,7 +84,28 @@ data class SolverUiState(
     val isCheckingLink: Boolean = false,
     val isImportingMemory: Boolean = false,
     val memoryStatusMessage: String? = null,
-    val memoryErrorMessage: String? = null
+    val memoryErrorMessage: String? = null,
+    // Local Account Auth (Without Firebase)
+    val isAuthLoaded: Boolean = false,
+    val currentUser: LocalUserEntity? = null,
+    val isAuthProcessing: Boolean = false,
+    val authError: String? = null,
+    val pendingAuthProfilePath: String? = null,
+    // First-Join Onboarding Tutorial
+    val hideOnboardingTutorial: Boolean = false,
+    val showTutorialPopup: Boolean = false,
+    // Create Tab State
+    val createTitle: String = "",
+    val createSubject: SubjectCategory = SubjectCategory.ALL,
+    val createNotes: String = "",
+    val createTargetPages: Int = 2,
+    val createImagePaths: List<String> = emptyList(),
+    val createGeneratedContent: String = "",
+    val isCreatePublic: Boolean = true,
+    val isGeneratingPost: Boolean = false,
+    val createStatusMessage: String? = null,
+    val createErrorMessage: String? = null,
+    val onlineListNotice: String? = null
 )
 
 class SolverViewModel(application: Application) : AndroidViewModel(application) {
@@ -94,6 +128,19 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
     val lessonMemories: StateFlow<List<LessonMemoryEntity>> = chatDao.getAllLessonMemories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val publicPosts: StateFlow<List<CreatedLessonPostEntity>> = chatDao.getPublicCreatedPosts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _loggedInUserId = MutableStateFlow<Long?>(null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val myPosts: StateFlow<List<CreatedLessonPostEntity>> = _loggedInUserId
+        .flatMapLatest { uid ->
+            if (uid == null) flowOf(emptyList())
+            else chatDao.getCreatedPostsByAuthor(uid)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _activeSessionId = MutableStateFlow<Long?>(null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -105,13 +152,23 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private var activeGenerationJob: Job? = null
+    private var hasDismissedTutorialThisSession = false
 
     init {
         viewModelScope.launch {
             prefsRepo.preferencesFlow.collect { prefs ->
                 val country = CurriculumCatalog.findCountryByCode(prefs.countryCode)
                     ?: CurriculumCatalog.countries.first()
+                _loggedInUserId.value = prefs.loggedInUserId
+                val user = prefs.loggedInUserId?.let { chatDao.getUserById(it) }
+                if (prefs.loggedInUserId != null && user == null) {
+                    prefsRepo.setLoggedInUserId(null)
+                }
+
                 _uiState.update { state ->
+                    val shouldShowTutorial = user != null &&
+                        !prefs.hideOnboardingTutorial &&
+                        !hasDismissedTutorialThisSession
                     state.copy(
                         country = country,
                         customCountryName = prefs.customCountryName,
@@ -125,12 +182,475 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         sortedSubjects = CurriculumCatalog.sortedSubjectsForCountry(country),
                         customGeminiApiKey = prefs.customGeminiApiKey,
                         activeKeySource = geminiClient.resolveKeySource(prefs.customGeminiApiKey),
-                        isApiKeyMissing = !geminiClient.hasValidApiKey(prefs.customGeminiApiKey)
+                        isApiKeyMissing = !geminiClient.hasValidApiKey(prefs.customGeminiApiKey),
+                        isAuthLoaded = true,
+                        currentUser = user,
+                        hideOnboardingTutorial = prefs.hideOnboardingTutorial,
+                        showTutorialPopup = if (state.showTutorialPopup) true else shouldShowTutorial
                     )
                 }
             }
         }
     }
+
+    fun selectMainTab(tab: MainContentTab) {
+        _uiState.update { it.copy(activeMainTab = tab) }
+    }
+
+    // --- Local Account Authentication (Without Firebase) ---
+
+    fun clearAuthError() {
+        _uiState.update { it.copy(authError = null) }
+    }
+
+    fun onAuthProfilePhotoPicked(uri: Uri) {
+        viewModelScope.launch {
+            AttachmentStorage.saveFromUri(getApplication(), uri)
+                .onSuccess { attachment ->
+                    if (!attachment.isImage) {
+                        _uiState.update { it.copy(authError = "Please select an image file for profile photo.") }
+                        return@onSuccess
+                    }
+                    val activeUser = _uiState.value.currentUser
+                    if (activeUser != null) {
+                        chatDao.updateUserProfile(activeUser.id, activeUser.name, attachment.localPath)
+                        chatDao.syncAuthorProfileOnPosts(activeUser.id, activeUser.name, attachment.localPath)
+                        val refreshed = chatDao.getUserById(activeUser.id)
+                        _uiState.update {
+                            it.copy(
+                                currentUser = refreshed,
+                                pendingAuthProfilePath = attachment.localPath,
+                                authError = null
+                            )
+                        }
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                pendingAuthProfilePath = attachment.localPath,
+                                authError = null
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(authError = err.localizedMessage ?: "Failed to load profile photo.")
+                    }
+                }
+        }
+    }
+
+    fun signUpLocalAccount(
+        name: String,
+        email: String,
+        password: String,
+        confirmPassword: String,
+        profilePathOverride: String? = null
+    ) {
+        val cleanName = name.trim()
+        val cleanEmail = email.trim().lowercase()
+        if (cleanName.length < 2) {
+            _uiState.update { it.copy(authError = "Please enter your full name (at least 2 characters).") }
+            return
+        }
+        if (!Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+            _uiState.update { it.copy(authError = "Please enter a valid email address.") }
+            return
+        }
+        if (password.length < 6) {
+            _uiState.update { it.copy(authError = "Password must be at least 6 characters.") }
+            return
+        }
+        if (password != confirmPassword) {
+            _uiState.update { it.copy(authError = "Passwords do not match. Please confirm your password.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAuthProcessing = true, authError = null) }
+            try {
+                val existing = chatDao.getUserByEmail(cleanEmail)
+                if (existing != null) {
+                    _uiState.update {
+                        it.copy(
+                            isAuthProcessing = false,
+                            authError = "An account with this email already exists. Please Sign In."
+                        )
+                    }
+                    return@launch
+                }
+
+                val hash = withContext(Dispatchers.Default) {
+                    PasswordHasher.hashPassword(password)
+                }
+                val profilePath = profilePathOverride ?: _uiState.value.pendingAuthProfilePath
+                val newId = chatDao.insertUser(
+                    LocalUserEntity(
+                        name = cleanName,
+                        email = cleanEmail,
+                        passwordHash = hash,
+                        profileImagePath = profilePath
+                    )
+                )
+                val createdUser = chatDao.getUserById(newId)
+                prefsRepo.setLoggedInUserId(newId)
+                _uiState.update {
+                    it.copy(
+                        isAuthProcessing = false,
+                        currentUser = createdUser,
+                        pendingAuthProfilePath = null,
+                        authError = null,
+                        showTutorialPopup = !it.hideOnboardingTutorial && !hasDismissedTutorialThisSession
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Local sign-up failed", e)
+                _uiState.update {
+                    it.copy(
+                        isAuthProcessing = false,
+                        authError = e.localizedMessage ?: "Failed to create local account."
+                    )
+                }
+            }
+        }
+    }
+
+    fun signInLocalAccount(email: String, password: String) {
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isBlank() || password.isBlank()) {
+            _uiState.update { it.copy(authError = "Please enter both email and password.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAuthProcessing = true, authError = null) }
+            try {
+                val user = chatDao.getUserByEmail(cleanEmail)
+                if (user == null) {
+                    _uiState.update {
+                        it.copy(
+                            isAuthProcessing = false,
+                            authError = "No local account found for $cleanEmail. Create one in Sign Up."
+                        )
+                    }
+                    return@launch
+                }
+                val valid = withContext(Dispatchers.Default) {
+                    PasswordHasher.verifyPassword(password, user.passwordHash)
+                }
+                if (!valid) {
+                    _uiState.update {
+                        it.copy(
+                            isAuthProcessing = false,
+                            authError = "Incorrect password. Please try again."
+                        )
+                    }
+                    return@launch
+                }
+
+                prefsRepo.setLoggedInUserId(user.id)
+                _uiState.update {
+                    it.copy(
+                        isAuthProcessing = false,
+                        currentUser = user,
+                        pendingAuthProfilePath = null,
+                        authError = null,
+                        showTutorialPopup = !it.hideOnboardingTutorial && !hasDismissedTutorialThisSession
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Local sign-in failed", e)
+                _uiState.update {
+                    it.copy(
+                        isAuthProcessing = false,
+                        authError = e.localizedMessage ?: "Sign in failed."
+                    )
+                }
+            }
+        }
+    }
+
+    fun signOutLocalAccount() {
+        viewModelScope.launch {
+            prefsRepo.setLoggedInUserId(null)
+            _uiState.update {
+                it.copy(
+                    currentUser = null,
+                    pendingAuthProfilePath = null,
+                    authError = null,
+                    showTutorialPopup = false
+                )
+            }
+        }
+    }
+
+    // --- First-Join Tutorial Popup ---
+
+    fun dismissTutorial(dontShowAgain: Boolean) {
+        hasDismissedTutorialThisSession = true
+        _uiState.update {
+            it.copy(
+                showTutorialPopup = false,
+                hideOnboardingTutorial = dontShowAgain || it.hideOnboardingTutorial
+            )
+        }
+        if (dontShowAgain) {
+            viewModelScope.launch {
+                prefsRepo.setHideOnboardingTutorial(true)
+            }
+        }
+    }
+
+    fun reopenTutorial() {
+        hasDismissedTutorialThisSession = false
+        _uiState.update { it.copy(showTutorialPopup = true) }
+    }
+
+    // --- Create Page & Online List ---
+
+    fun updateCreateTitle(title: String) {
+        _uiState.update { it.copy(createTitle = title, createErrorMessage = null) }
+    }
+
+    fun updateCreateSubject(subject: SubjectCategory) {
+        _uiState.update { it.copy(createSubject = subject) }
+    }
+
+    fun updateCreateNotes(notes: String) {
+        _uiState.update { it.copy(createNotes = notes, createErrorMessage = null) }
+    }
+
+    fun updateCreateTargetPages(pages: Int) {
+        _uiState.update { it.copy(createTargetPages = pages.coerceIn(1, 10)) }
+    }
+
+    fun updateCreateGeneratedContent(content: String) {
+        _uiState.update { it.copy(createGeneratedContent = content, createErrorMessage = null) }
+    }
+
+    fun updateCreatePublicFlag(isPublic: Boolean) {
+        _uiState.update { it.copy(isCreatePublic = isPublic) }
+    }
+
+    fun addCreateImagesFromUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val added = mutableListOf<String>()
+            var lastError: String? = null
+            for (uri in uris.take(10)) {
+                AttachmentStorage.saveFromUri(getApplication(), uri)
+                    .onSuccess { attachment ->
+                        if (attachment.isImage) {
+                            added.add(attachment.localPath)
+                        }
+                    }
+                    .onFailure { err ->
+                        lastError = err.localizedMessage
+                    }
+            }
+            _uiState.update { state ->
+                val merged = (state.createImagePaths + added).distinct().take(12)
+                state.copy(
+                    createImagePaths = merged,
+                    createErrorMessage = if (added.isEmpty()) lastError ?: "Could not load selected images." else null
+                )
+            }
+        }
+    }
+
+    fun addCreateCameraPhoto(photoFile: File) {
+        viewModelScope.launch {
+            AttachmentStorage.saveFromCameraFile(getApplication(), photoFile)
+                .onSuccess { attachment ->
+                    _uiState.update { state ->
+                        state.copy(
+                            createImagePaths = (state.createImagePaths + attachment.localPath).distinct().take(12),
+                            createErrorMessage = null
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(createErrorMessage = err.localizedMessage ?: "Failed to attach photo.")
+                    }
+                }
+        }
+    }
+
+    fun removeCreateImage(path: String) {
+        _uiState.update { state ->
+            state.copy(createImagePaths = state.createImagePaths.filterNot { it == path })
+        }
+    }
+
+    fun clearCreateMessages() {
+        _uiState.update { it.copy(createStatusMessage = null, createErrorMessage = null) }
+    }
+
+    fun generateCreateLessonWithAi() {
+        val state = _uiState.value
+        if (state.isGeneratingPost) return
+        if (state.createImagePaths.isEmpty() && state.createNotes.isBlank()) {
+            _uiState.update {
+                it.copy(createErrorMessage = "Please add at least 1 picture or short note before asking AI to rewrite.")
+            }
+            return
+        }
+        val subjectLabel = state.strings.subjectNames[state.createSubject] ?: state.createSubject.name
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isGeneratingPost = true,
+                    createErrorMessage = null,
+                    createStatusMessage = null
+                )
+            }
+            try {
+                val rewritten = geminiClient.generateCleanLessonPages(
+                    customApiKey = state.customGeminiApiKey,
+                    modelId = state.selectedModelId,
+                    title = state.createTitle,
+                    subjectName = subjectLabel,
+                    targetPages = state.createTargetPages,
+                    sourceNotes = state.createNotes,
+                    imagePaths = state.createImagePaths,
+                    country = state.country,
+                    languageCode = state.languageCode
+                )
+                _uiState.update {
+                    it.copy(
+                        isGeneratingPost = false,
+                        createGeneratedContent = rewritten,
+                        createTitle = it.createTitle.ifBlank {
+                            rewritten.lineSequence().firstOrNull { line -> line.isNotBlank() }?.take(60).orEmpty()
+                        },
+                        createStatusMessage = if (it.languageCode == "km") {
+                            "AI បានអានរូបភាព និងសរសេរឡើងវិញជា ${it.createTargetPages} ទំព័រស្អាតរួចរាល់!"
+                        } else {
+                            "AI rewrote your images/notes into ${it.createTargetPages} clean page(s)!"
+                        }
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: MissingGeminiApiKeyException) {
+                _uiState.update {
+                    it.copy(
+                        isGeneratingPost = false,
+                        isApiKeyMissing = true,
+                        createErrorMessage = state.strings.missingApiKeyNotice
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Create AI rewrite failed", e)
+                _uiState.update {
+                    it.copy(
+                        isGeneratingPost = false,
+                        createErrorMessage = e.localizedMessage ?: "Failed to generate clean lesson pages."
+                    )
+                }
+            }
+        }
+    }
+
+    fun submitCreatedPost() {
+        val state = _uiState.value
+        val user = state.currentUser
+        if (user == null) {
+            _uiState.update { it.copy(createErrorMessage = "Please sign in first to submit lessons.") }
+            return
+        }
+        val bodyText = state.createGeneratedContent.trim().ifBlank { state.createNotes.trim() }
+        if (bodyText.isBlank() && state.createImagePaths.isEmpty()) {
+            _uiState.update {
+                it.copy(createErrorMessage = "Add pictures or generate/write lesson pages before submitting.")
+            }
+            return
+        }
+        val effectiveTitle = state.createTitle.trim().ifBlank {
+            bodyText.lineSequence().firstOrNull { it.isNotBlank() }?.take(56)
+                ?: "Study Lesson (${state.createImagePaths.size} photos)"
+        }
+        if (RegionPolicy.isDisallowedQueryOrCode(effectiveTitle) ||
+            RegionPolicy.isDisallowedQueryOrCode(bodyText)
+        ) {
+            triggerThailandBlockedNotice()
+            return
+        }
+
+        val isPublic = state.isCreatePublic
+        viewModelScope.launch {
+            val entity = CreatedLessonPostEntity(
+                authorUserId = user.id,
+                authorName = user.name,
+                authorAvatarPath = user.profileImagePath,
+                title = effectiveTitle,
+                subjectId = state.createSubject.id,
+                sourceNotes = state.createNotes.trim(),
+                imagePathsJoined = CreatedLessonPostEntity.encodeImagePaths(state.createImagePaths),
+                generatedPagesContent = bodyText,
+                pageCount = state.createTargetPages,
+                isPublic = isPublic
+            )
+            chatDao.insertCreatedPost(entity)
+            _uiState.update {
+                it.copy(
+                    createTitle = "",
+                    createNotes = "",
+                    createImagePaths = emptyList(),
+                    createGeneratedContent = "",
+                    createStatusMessage = if (isPublic) {
+                        if (it.languageCode == "km") "បានដាក់ស្នើជាសាធារណៈទៅក្នុង Online List រួចរាល់!"
+                        else "Published globally to Online List!"
+                    } else {
+                        if (it.languageCode == "km") "បានរក្សាទុកជាឯកជន (Private) រួចរាល់!"
+                        else "Saved as Private in your account!"
+                    },
+                    createErrorMessage = null,
+                    activeMainTab = if (isPublic) MainContentTab.ONLINE_LIST else MainContentTab.CREATE
+                )
+            }
+        }
+    }
+
+    fun togglePostVisibility(post: CreatedLessonPostEntity) {
+        val uid = _uiState.value.currentUser?.id ?: return
+        if (post.authorUserId != uid) return
+        viewModelScope.launch {
+            chatDao.updateCreatedPostVisibility(post.id, uid, !post.isPublic)
+        }
+    }
+
+    fun deleteCreatedPost(post: CreatedLessonPostEntity) {
+        val uid = _uiState.value.currentUser?.id ?: return
+        if (post.authorUserId != uid) return
+        viewModelScope.launch {
+            chatDao.deleteCreatedPost(post.id, uid)
+        }
+    }
+
+    fun savePublicPostToLessonMemory(post: CreatedLessonPostEntity) {
+        viewModelScope.launch {
+            chatDao.insertLessonMemory(
+                LessonMemoryEntity(
+                    title = post.title,
+                    sourceType = "online",
+                    sourceRef = "Author: ${post.authorName}",
+                    subjectId = post.subjectId,
+                    extractedText = post.generatedPagesContent.take(15_000)
+                )
+            )
+            _uiState.update {
+                it.copy(onlineListNotice = it.strings.onlineSavedToMemoryToast)
+            }
+        }
+    }
+
+    fun clearOnlineListNotice() {
+        _uiState.update { it.copy(onlineListNotice = null) }
+    }
+
+    // --- Existing Solver & Preferences Controls ---
 
     fun selectModel(modelId: String) {
         viewModelScope.launch {
@@ -264,10 +784,6 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun clearMemoryNotices() {
-        _uiState.update { it.copy(memoryStatusMessage = null, memoryErrorMessage = null) }
-    }
-
     fun onInputTextChanged(text: String) {
         _uiState.update { it.copy(inputText = text) }
     }
@@ -374,6 +890,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 activeSessionId = sessionId,
+                activeMainTab = MainContentTab.CHAT,
                 isGenerating = false,
                 streamingText = "",
                 pendingAttachment = null,
