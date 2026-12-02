@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.ApiKeyCheckResult
 import com.example.data.ai.ApiKeySource
+import com.example.data.ai.DiscoveredGeminiModel
 import com.example.data.ai.GeminiApiClient
 import com.example.data.ai.GeminiModelCatalog
 import com.example.data.ai.GetKeyLinkCheckResult
@@ -82,6 +83,9 @@ data class SolverUiState(
     val isCheckingKey: Boolean = false,
     val linkCheckResult: GetKeyLinkCheckResult? = null,
     val isCheckingLink: Boolean = false,
+    val availableLiveModels: List<DiscoveredGeminiModel> = emptyList(),
+    val isLoadingLiveModels: Boolean = false,
+    val liveModelsError: String? = null,
     val isImportingMemory: Boolean = false,
     val memoryStatusMessage: String? = null,
     val memoryErrorMessage: String? = null,
@@ -153,6 +157,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
     private var activeGenerationJob: Job? = null
     private var hasDismissedTutorialThisSession = false
+    private var lastLoadedModelsForKey: String? = null
 
     init {
         viewModelScope.launch {
@@ -165,6 +170,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     prefsRepo.setLoggedInUserId(null)
                 }
 
+                val resolvedEffectiveKey = geminiClient.resolveEffectiveApiKey(prefs.customGeminiApiKey)
                 _uiState.update { state ->
                     val shouldShowTutorial = user != null &&
                         !prefs.hideOnboardingTutorial &&
@@ -188,6 +194,14 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         hideOnboardingTutorial = prefs.hideOnboardingTutorial,
                         showTutorialPopup = if (state.showTutorialPopup) true else shouldShowTutorial
                     )
+                }
+
+                if (resolvedEffectiveKey.isNotEmpty() && lastLoadedModelsForKey != resolvedEffectiveKey) {
+                    lastLoadedModelsForKey = resolvedEffectiveKey
+                    refreshAvailableModels(prefs.customGeminiApiKey)
+                } else if (resolvedEffectiveKey.isEmpty()) {
+                    lastLoadedModelsForKey = null
+                    _uiState.update { it.copy(availableLiveModels = emptyList(), liveModelsError = null) }
                 }
             }
         }
@@ -506,9 +520,10 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
             try {
-                val rewritten = geminiClient.generateCleanLessonPages(
+                val result = geminiClient.generateCleanLessonPages(
                     customApiKey = state.customGeminiApiKey,
                     modelId = state.selectedModelId,
+                    discoveredModelIds = state.availableLiveModels.map { it.id },
                     title = state.createTitle,
                     subjectName = subjectLabel,
                     targetPages = state.createTargetPages,
@@ -517,6 +532,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     country = state.country,
                     languageCode = state.languageCode
                 )
+                val rewritten = result.content
                 _uiState.update {
                     it.copy(
                         isGeneratingPost = false,
@@ -525,9 +541,9 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                             rewritten.lineSequence().firstOrNull { line -> line.isNotBlank() }?.take(60).orEmpty()
                         },
                         createStatusMessage = if (it.languageCode == "km") {
-                            "AI បានអានរូបភាព និងសរសេរឡើងវិញជា ${it.createTargetPages} ទំព័រស្អាតរួចរាល់!"
+                            "AI (${result.usedModelId}) បានអានរូបភាព និងសរសេរឡើងវិញជា ${it.createTargetPages} ទំព័រស្អាតរួចរាល់!"
                         } else {
-                            "AI rewrote your images/notes into ${it.createTargetPages} clean page(s)!"
+                            "AI (${result.usedModelId}) rewrote your images/notes into ${it.createTargetPages} clean page(s)!"
                         }
                     )
                 }
@@ -653,8 +669,34 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
     // --- Existing Solver & Preferences Controls ---
 
     fun selectModel(modelId: String) {
+        val safeModel = GeminiModelCatalog.sanitizeOrMigrateModelId(modelId)
+        _uiState.update { it.copy(selectedModelId = safeModel) }
         viewModelScope.launch {
-            prefsRepo.updateSelectedModel(modelId)
+            prefsRepo.updateSelectedModel(safeModel)
+        }
+    }
+
+    fun refreshAvailableModels(candidateKey: String = _uiState.value.customGeminiApiKey) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingLiveModels = true, liveModelsError = null) }
+            geminiClient.fetchAvailableModels(candidateKey)
+                .onSuccess { liveList ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingLiveModels = false,
+                            availableLiveModels = liveList,
+                            liveModelsError = null
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingLiveModels = false,
+                            liveModelsError = err.localizedMessage
+                        )
+                    }
+                }
         }
     }
 
@@ -666,16 +708,25 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
     fun saveApiKey(rawKey: String) {
         val trimmed = rawKey.trim()
+        lastLoadedModelsForKey = null
         viewModelScope.launch {
             prefsRepo.updateCustomGeminiApiKey(trimmed)
             verifyApiKey(trimmed)
+            refreshAvailableModels(trimmed)
         }
     }
 
     fun clearApiKey() {
+        lastLoadedModelsForKey = null
         viewModelScope.launch {
             prefsRepo.updateCustomGeminiApiKey("")
-            _uiState.update { it.copy(keyCheckResult = null) }
+            _uiState.update {
+                it.copy(
+                    keyCheckResult = null,
+                    availableLiveModels = emptyList(),
+                    liveModelsError = null
+                )
+            }
         }
     }
 
@@ -690,6 +741,9 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     keyCheckResult = result,
                     isApiKeyMissing = !geminiClient.hasValidApiKey(effectiveCandidate)
                 )
+            }
+            if (result.isValid) {
+                refreshAvailableModels(effectiveCandidate)
             }
         }
     }
@@ -1015,13 +1069,12 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 val subjectTitle = safeCustomSubject
                     ?: (state.strings.subjectNames[state.selectedSubject] ?: state.selectedSubject.name)
                 val levelSuffix = parsedCommand.levelLabel?.let { " • $it" }.orEmpty()
-                val modelShort = GeminiModelCatalog.findById(state.selectedModelId).displayName
-                val badge = "${state.country.flagEmoji} $countryName • $subjectTitle$levelSuffix • $modelShort"
-
                 var finalText = ""
+                var resolvedModelUsed = state.selectedModelId
                 geminiClient.streamSolveProblem(
                     customApiKey = state.customGeminiApiKey,
                     modelId = state.selectedModelId,
+                    discoveredModelIds = state.availableLiveModels.map { it.id },
                     history = history,
                     userText = parsedCommand.cleanPrompt,
                     attachmentPath = attachment?.localPath,
@@ -1036,18 +1089,20 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     lessonMemoryContext = memoryContext,
                     explicitLevelLabel = parsedCommand.levelLabel,
                     customSubjectOverride = safeCustomSubject
-                ).collect { partial ->
-                    finalText = partial
-                    _uiState.update { it.copy(streamingText = partial) }
+                ).collect { update ->
+                    finalText = update.text
+                    resolvedModelUsed = update.usedModelId
+                    _uiState.update { it.copy(streamingText = update.text) }
                 }
 
+                val actualBadge = "${state.country.flagEmoji} $countryName • $subjectTitle$levelSuffix • $resolvedModelUsed"
                 if (finalText.isNotBlank()) {
                     chatDao.insertMessage(
                         ChatMessageEntity(
                             sessionId = sessionId,
                             role = "assistant",
                             text = finalText,
-                            curriculumBadge = badge
+                            curriculumBadge = actualBadge
                         )
                     )
                     chatDao.touchSession(sessionId, System.currentTimeMillis())

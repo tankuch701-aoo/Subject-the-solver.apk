@@ -16,104 +16,161 @@ data class GeminiModelOption(
     val accentHex: Long
 )
 
+data class DiscoveredGeminiModel(
+    val id: String,
+    val displayName: String,
+    val description: String,
+    val inputTokenLimit: Int = 0,
+    val outputTokenLimit: Int = 0
+)
+
 object GeminiModelCatalog {
     val models: List<GeminiModelOption> = listOf(
         GeminiModelOption(
             id = "gemini-3.8-flash",
-            apiModelId = "gemini-2.5-flash",
+            apiModelId = "gemini-3.8-flash",
             displayName = "Gemini 3.8 Flash",
             khmerName = "ក្បាច់មាស 3.8 Flash",
-            badge = "Default • Flagship",
-            khmerBadge = "ណែនាំ • ថ្មីបំផុត",
-            qualityLabelEn = "Model 1 • 3.8 Flash Speed & Precision",
-            qualityLabelKm = "ម៉ូដែល ១ • 3.8 Flash រហ័ស និងច្បាស់លាស់",
-            descriptionEn = "Flagship fast mode with verified routing for Algebra, Geometry diagrams, គេហវិទ្យា, and daily homework.",
-            descriptionKm = "ម៉ូដែលឈានមុខល្បឿនលឿន សម្រាប់ពិជគណិត ធរណីមាត្រ គេហវិទ្យា និងលំហាត់គ្រប់មុខវិជ្ជា។",
+            badge = "Default • Live 3.8",
+            khmerBadge = "ណែនាំ • 3.8 ថ្មី",
+            qualityLabelEn = "Model 1 • gemini-3.8-flash (Speed & Vision)",
+            qualityLabelKm = "ម៉ូដែល ១ • gemini-3.8-flash (រហ័ស & អានរូបច្បាស់)",
+            descriptionEn = "Flagship live Gemini 3.8 Flash for Algebra, Geometry diagrams, គេហវិទ្យា, photo reading, and Create rewrites.",
+            descriptionKm = "ម៉ូដែល gemini-3.8-flash ផ្ទាល់ សម្រាប់ពិជគណិត ធរណីមាត្រ គេហវិទ្យា អានរូបភាព និងសរសេរទំព័រមេរៀន។",
             temperature = 0.25,
             promptQualityHint = "MODEL MODE (GEMINI 3.8 FLASH): Deliver crisp, verified step-by-step derivations, accurate photo reading, and clean diagrams.",
             accentHex = 0xFFD4AF37
         ),
         GeminiModelOption(
-            id = "gemini-3.5-flash",
-            apiModelId = "gemini-2.0-flash",
-            displayName = "Gemini 3.5 Flash",
-            khmerName = "អង្គរ 3.5 Flash",
-            badge = "Stable Fast",
-            khmerBadge = "រហ័ស & ស្ថិរភាព",
-            qualityLabelEn = "Model 2 • 3.5 Flash Multi-Page & Photo",
-            qualityLabelKm = "ម៉ូដែល ២ • 3.5 Flash អានរូបភាព & មេរៀន",
-            descriptionEn = "Dependable high-speed engine tuned for Create multi-page rewrites, photos, and Khmer literature.",
-            descriptionKm = "ម៉ូដែលល្បឿនលឿនស្ថិរភាព ពូកែអានរូបភាព សរសេរទំព័រមេរៀនក្នុង Create និងភាសាខ្មែរ។",
+            id = "gemini-3.6-flash",
+            apiModelId = "gemini-3.6-flash",
+            displayName = "Gemini 3.6 Flash",
+            khmerName = "អង្គរ 3.6 Flash",
+            badge = "Balanced • Live 3.6",
+            khmerBadge = "ស្ថិរភាព • 3.6",
+            qualityLabelEn = "Model 2 • gemini-3.6-flash (Photo & Multi-Page)",
+            qualityLabelKm = "ម៉ូដែល ២ • gemini-3.6-flash (រូបភាព & ច្រើនទំព័រ)",
+            descriptionEn = "High-efficiency Gemini 3.6 Flash tuned for Create multi-page picture rewrites, Chemistry, and Khmer literature.",
+            descriptionKm = "ម៉ូដែល gemini-3.6-flash ពូកែអានរូបភាពច្រើនសន្លឹក សរសេរឡើងវិញក្នុង Create គីមី និងភាសាខ្មែរ។",
             temperature = 0.25,
-            promptQualityHint = "MODEL MODE (GEMINI 3.5 FLASH): Produce clear, dependable explanations, well-organized multi-page outputs, and authentic local curriculum terms.",
+            promptQualityHint = "MODEL MODE (GEMINI 3.6 FLASH): Produce clear, dependable explanations, well-organized multi-page outputs, and authentic local curriculum terms.",
             accentHex = 0xFF00897B
         ),
         GeminiModelOption(
-            id = "gemini-2.5-flash",
-            apiModelId = "gemini-2.5-flash",
-            displayName = "Gemini 2.5 Flash",
-            khmerName = "បាយ័ន 2.5 Flash",
-            badge = "Balanced Pro-Flash",
-            khmerBadge = "តុល្យភាពកំពូល",
-            qualityLabelEn = "Model 3 • 2.5 Flash Adaptive Thinking",
-            qualityLabelKm = "ម៉ូដែល ៣ • 2.5 Flash វិភាគឆ្លាតវៃ",
-            descriptionEn = "Official Gemini 2.5 Flash balanced reasoning for BacII Math, Physics, Chemistry, and Geometry fusion.",
-            descriptionKm = "ម៉ូដែល Gemini 2.5 Flash ផ្លូវការ សម្រាប់គណិតបាក់ឌុប រូបវិទ្យា គីមី និងប្លង់ធរណីមាត្រ។",
+            id = "gemini-3.5-flash-lite",
+            apiModelId = "gemini-3.5-flash-lite",
+            displayName = "Gemini 3.5 Flash-Lite",
+            khmerName = "ព្រះខ័ន 3.5 Flash-Lite",
+            badge = "Ultra-Fast • Lite",
+            khmerBadge = "លឿនបំផុត • 3.5 Lite",
+            qualityLabelEn = "Model 3 • gemini-3.5-flash-lite (Instant Tutor)",
+            qualityLabelKm = "ម៉ូដែល ៣ • gemini-3.5-flash-lite (ឆ្លើយភ្លាមៗ)",
+            descriptionEn = "Ultra-fast low-latency Gemini 3.5 Flash-Lite for quick formulas, Lesson Memory Q&A, and daily study.",
+            descriptionKm = "ម៉ូដែល gemini-3.5-flash-lite ល្បឿនលឿនបំផុត ស័ក្តិសមនឹងមេរៀនក្នុង Memory និងសំណួររហ័សប្រចាំថ្ងៃ។",
+            temperature = 0.3,
+            promptQualityHint = "MODEL MODE (GEMINI 3.5 FLASH-LITE): Keep answers concise, clear, accurate, and fast to read.",
+            accentHex = 0xFF1E88E5
+        ),
+        GeminiModelOption(
+            id = "gemini-4-hydrogen",
+            apiModelId = "gemini-4-hydrogen",
+            displayName = "Gemini 4 Hydrogen",
+            khmerName = "បាយ័ន 4 Hydrogen",
+            badge = "Gemini 4 • Fast",
+            khmerBadge = "ជំនាន់ ៤ • ឆ្លាតវៃ",
+            qualityLabelEn = "Model 4 • gemini-4-hydrogen (Next-Gen Solver)",
+            qualityLabelKm = "ម៉ូដែល ៤ • gemini-4-hydrogen (ជំនាន់ ៤ ទំនើប)",
+            descriptionEn = "Next-generation Gemini 4 Hydrogen built for high-precision multi-step math, physics proofs, and photo understanding.",
+            descriptionKm = "ម៉ូដែលជំនាន់ថ្មី gemini-4-hydrogen សម្រាប់គណិតវិទ្យា រូបវិទ្យា វិភាគលម្អិត និងអានរូបភាពកម្រិតខ្ពស់។",
             temperature = 0.2,
-            promptQualityHint = "MODEL MODE (GEMINI 2.5 FLASH): Apply careful step verification, clean algebraic formulas, and precise visual blueprints.",
+            promptQualityHint = "MODEL MODE (GEMINI 4 HYDROGEN): Apply frontier step verification, clean algebraic formulas, and precise visual blueprints.",
             accentHex = 0xFFE67E22
         ),
         GeminiModelOption(
-            id = "gemini-2.5-pro",
-            apiModelId = "gemini-2.5-pro",
-            displayName = "Gemini 2.5 Pro",
-            khmerName = "សាស្ត្រា 2.5 Pro",
-            badge = "Deep Reasoning",
-            khmerBadge = "វិភាគជ្រៅកំពូល",
-            qualityLabelEn = "Model 4 • 2.5 Pro Mastery & 5-Page Essays",
-            qualityLabelKm = "ម៉ូដែល ៤ • 2.5 Pro សម្រាប់លំហាត់ពិបាក & សំណេរ",
-            descriptionEn = "Maximum reasoning power for tough national exam proofs, university math, and 100+ line / 5-page Khmer essays.",
-            descriptionKm = "សមត្ថភាពគិតជ្រៅបំផុត សម្រាប់លំហាត់បាក់ឌុបពិបាក សាកលវិទ្យាល័យ និងតែងសេចក្តី ១-៥ ទំព័រ។",
+            id = "gemini-4-carbon",
+            apiModelId = "gemini-4-carbon",
+            displayName = "Gemini 4 Carbon",
+            khmerName = "សាស្ត្រា 4 Carbon",
+            badge = "Frontier • Deep",
+            khmerBadge = "វិភាគជ្រៅកំពូល • 4 Carbon",
+            qualityLabelEn = "Model 5 • gemini-4-carbon (Max Reasoning & Essays)",
+            qualityLabelKm = "ម៉ូដែល ៥ • gemini-4-carbon (បាក់ឌុប & សំណេរ ៥ទំព័រ)",
+            descriptionEn = "Maximum reasoning frontier model for hard BacII proofs, university math, and 100+ line / 5-page Khmer essays.",
+            descriptionKm = "ម៉ូដែលកំពូល gemini-4-carbon សម្រាប់លំហាត់បាក់ឌុបពិបាក សាកលវិទ្យាល័យ និងតែងសេចក្តី ១-៥ ទំព័រ។",
             temperature = 0.2,
-            promptQualityHint = "MODEL MODE (GEMINI 2.5 PRO): Use deepest exam-grade reasoning, verify every theorem or proof step, and write full-length essays without abbreviating.",
+            promptQualityHint = "MODEL MODE (GEMINI 4 CARBON): Use deepest exam-grade reasoning, verify every theorem or proof step, and write full-length essays without abbreviating.",
             accentHex = 0xFF8E24AA
-        ),
-        GeminiModelOption(
-            id = "gemini-2.5-flash-lite",
-            apiModelId = "gemini-2.5-flash-lite",
-            displayName = "Gemini 2.5 Flash-Lite",
-            khmerName = "ព្រះខ័ន 2.5 Flash-Lite",
-            badge = "Ultra-Light",
-            khmerBadge = "ស្រាល & រហ័សបំផុត",
-            qualityLabelEn = "Model 5 • 2.5 Flash-Lite Daily Tutor",
-            qualityLabelKm = "ម៉ូដែល ៥ • 2.5 Flash-Lite សិក្សាប្រចាំថ្ងៃ",
-            descriptionEn = "Lowest latency daily study companion for quick formulas, vocabulary, and Lesson Memory Q&A.",
-            descriptionKm = "ឆ្លើយភ្លាមៗសន្សំពេល ស័ក្តិសមនឹងមេរៀនក្នុង Memory និងសំណួររហ័សប្រចាំថ្ងៃ។",
-            temperature = 0.3,
-            promptQualityHint = "MODEL MODE (GEMINI 2.5 FLASH-LITE): Keep answers concise, clear, supportive, and fast to read.",
-            accentHex = 0xFF1E88E5
         )
     )
 
     val defaultModel: GeminiModelOption = models.first()
 
-    fun findById(id: String?): GeminiModelOption {
-        return when (id) {
-            "gemini-3.8-flash",
+    private val retiredOrRemovedModels = setOf(
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
+        "gemini-2.0-pro",
+        "gemini-1.5-flash",
+        "gemini-1.5-pro",
+        "gemini-1.0-pro"
+    )
+
+    fun sanitizeOrMigrateModelId(rawId: String?): String {
+        val cleaned = rawId?.trim().orEmpty().removePrefix("models/")
+        if (cleaned.isBlank()) return defaultModel.id
+        return when (cleaned) {
             "quality_kbach_royal_38",
-            "quality_angkor_swift_38" -> models[0] // Gemini 3.8 Flash (routed via live gemini-2.5-flash)
-            "gemini-3.5-flash",
-            "quality_sastra_essay_35" -> models[1] // Gemini 3.5 Flash (routed via live gemini-2.0-flash)
-            "gemini-2.5-flash",
+            "quality_angkor_swift_38",
             "gemini-1.5-flash",
-            "quality_bayon_vision_38" -> models[2] // Gemini 2.5 Flash
-            "gemini-2.5-pro",
-            "gemini-1.5-pro" -> models[3] // Gemini 2.5 Pro
-            "gemini-2.5-flash-lite",
+            "gemini-2.0-flash" -> "gemini-3.8-flash"
+            "gemini-3.5-flash",
+            "quality_sastra_essay_35" -> "gemini-3.6-flash"
+            "quality_preah_khan_daily_35",
             "gemini-2.0-flash-lite",
-            "quality_preah_khan_daily_35" -> models[4] // Gemini 2.5 Flash-Lite
-            "gemini-2.0-flash" -> models[1]
-            else -> models.firstOrNull { it.id == id } ?: defaultModel
+            "gemini-2.5-flash-lite" -> "gemini-3.5-flash-lite"
+            "quality_bayon_vision_38" -> "gemini-4-hydrogen"
+            "gemini-1.5-pro" -> "gemini-4-carbon"
+            else -> if (cleaned in retiredOrRemovedModels) defaultModel.id else cleaned
         }
+    }
+
+    fun findById(id: String?): GeminiModelOption {
+        val normalized = sanitizeOrMigrateModelId(id)
+        models.firstOrNull { it.id == normalized }?.let { return it }
+
+        // Allow any live discovered Gemini model ID (e.g. gemini-flash-latest, gemini-4-neon, gemini-2.5-pro)
+        val pretty = normalized
+            .split('-')
+            .joinToString(" ") { part ->
+                if (part.equals("gemini", ignoreCase = true)) "Gemini"
+                else part.replaceFirstChar { ch -> ch.uppercase() }
+            }
+        return GeminiModelOption(
+            id = normalized,
+            apiModelId = normalized,
+            displayName = pretty,
+            khmerName = pretty,
+            badge = "Live API",
+            khmerBadge = "ម៉ូដែលផ្ទាល់",
+            qualityLabelEn = "Active Model • $normalized",
+            qualityLabelKm = "ម៉ូដែលកំពុងប្រើ • $normalized",
+            descriptionEn = "Live Gemini API model selected directly from your account.",
+            descriptionKm = "ម៉ូដែល Gemini ផ្ទាល់ពីគណនី API Key របស់អ្នក។",
+            temperature = 0.25,
+            promptQualityHint = "MODEL MODE ($normalized): Deliver accurate, well-structured step-by-step solutions.",
+            accentHex = 0xFF00897B
+        )
+    }
+
+    fun isRetiredModelId(id: String): Boolean {
+        val clean = id.removePrefix("models/").lowercase()
+        return clean.startsWith("gemini-1.0") ||
+            clean.startsWith("gemini-1.5") ||
+            clean.startsWith("gemini-2.0") ||
+            clean.contains("embedding") ||
+            clean.startsWith("aqa") ||
+            clean.startsWith("imagen-") ||
+            clean.startsWith("veo-") ||
+            clean.contains("-tts") ||
+            clean.contains("native-audio")
     }
 }

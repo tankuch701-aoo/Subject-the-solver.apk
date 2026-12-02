@@ -98,29 +98,30 @@ class CurriculumAndPolicyTest {
         assertEquals(
             setOf(
                 "gemini-3.8-flash",
-                "gemini-3.5-flash",
-                "gemini-2.5-flash",
-                "gemini-2.5-pro",
-                "gemini-2.5-flash-lite"
+                "gemini-3.6-flash",
+                "gemini-3.5-flash-lite",
+                "gemini-4-hydrogen",
+                "gemini-4-carbon"
             ),
             GeminiModelCatalog.models.map { it.id }.toSet()
         )
-        assertEquals(
-            setOf(
-                "gemini-2.5-flash",
-                "gemini-2.0-flash",
-                "gemini-2.5-pro",
-                "gemini-2.5-flash-lite"
-            ),
-            GeminiModelCatalog.models.map { it.apiModelId }.toSet()
-        )
+        assertEquals(5, GeminiModelCatalog.models.map { it.apiModelId }.toSet().size)
         assertEquals("gemini-3.8-flash", GeminiModelCatalog.defaultModel.id)
-        assertEquals("gemini-2.5-flash", GeminiModelCatalog.defaultModel.apiModelId)
-        assertEquals("gemini-2.5-flash", GeminiModelCatalog.findById("gemini-3.8-flash").apiModelId)
-        assertEquals("gemini-2.0-flash", GeminiModelCatalog.findById("gemini-3.5-flash").apiModelId)
+        assertEquals("gemini-3.8-flash", GeminiModelCatalog.defaultModel.apiModelId)
+        assertEquals("gemini-3.8-flash", GeminiModelCatalog.findById("gemini-3.8-flash").apiModelId)
+        assertEquals("gemini-3.6-flash", GeminiModelCatalog.findById("gemini-3.6-flash").apiModelId)
+        assertEquals("gemini-4-hydrogen", GeminiModelCatalog.findById("gemini-4-hydrogen").apiModelId)
+        assertEquals("gemini-4-carbon", GeminiModelCatalog.findById("gemini-4-carbon").apiModelId)
+        // Legacy migrations
+        assertEquals("gemini-3.8-flash", GeminiModelCatalog.findById("gemini-2.0-flash").apiModelId)
+        assertEquals("gemini-3.8-flash", GeminiModelCatalog.findById("quality_kbach_royal_38").apiModelId)
+        assertEquals("gemini-3.6-flash", GeminiModelCatalog.findById("gemini-3.5-flash").apiModelId)
+        // Live discovered models must stay selected and not reset to default
+        assertEquals("gemini-flash-latest", GeminiModelCatalog.findById("gemini-flash-latest").apiModelId)
+        assertEquals("gemini-4-neon", GeminiModelCatalog.findById("gemini-4-neon").apiModelId)
         assertEquals("gemini-2.5-pro", GeminiModelCatalog.findById("gemini-2.5-pro").apiModelId)
-        assertEquals("gemini-2.5-flash", GeminiModelCatalog.findById("quality_kbach_royal_38").apiModelId)
-        assertEquals("gemini-2.0-flash", GeminiModelCatalog.findById("quality_sastra_essay_35").apiModelId)
+        assertTrue(GeminiModelCatalog.isRetiredModelId("gemini-2.0-flash"))
+        assertFalse(GeminiModelCatalog.isRetiredModelId("gemini-3.8-flash"))
     }
 
     @Test

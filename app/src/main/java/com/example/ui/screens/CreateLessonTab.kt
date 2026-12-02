@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.ai.GeminiModelCatalog
 import com.example.data.curriculum.SubjectCategory
 import com.example.ui.SolverUiState
 import com.example.ui.theme.AngkorLogoDeep
@@ -65,6 +66,7 @@ fun CreateLessonTab(
     uiState: SolverUiState,
     onTitleChanged: (String) -> Unit,
     onSubjectSelected: (SubjectCategory) -> Unit,
+    onModelSelected: (String) -> Unit,
     onNotesChanged: (String) -> Unit,
     onTargetPagesSelected: (Int) -> Unit,
     onPickMultipleImagesClick: () -> Unit,
@@ -257,6 +259,38 @@ fun CreateLessonTab(
                                     selected = uiState.createTargetPages == count,
                                     onClick = { onTargetPagesSelected(count) },
                                     label = { Text("$count ${strings.onlinePagesBadge}") }
+                                )
+                            }
+                        }
+                    }
+
+                    // AI Model Picker Row right inside Create tab
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val activeModel = GeminiModelCatalog.findById(uiState.selectedModelId)
+                        Text(
+                            text = if (uiState.languageCode == "km") {
+                                "ម៉ូដែល AI សម្រាប់អានរូបភាព: ${activeModel.apiModelId}"
+                            } else {
+                                "AI Model for Picture Rewrite: ${activeModel.apiModelId}"
+                            },
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        val combinedIds = (GeminiModelCatalog.models.map { it.id } + uiState.availableLiveModels.map { it.id }).distinct()
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
+                            combinedIds.forEach { mId ->
+                                val isSel = activeModel.id == mId
+                                FilterChip(
+                                    selected = isSel,
+                                    onClick = { onModelSelected(mId) },
+                                    label = { Text(mId, maxLines = 1) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = AngkorLogoDeep,
+                                        selectedLabelColor = KbachGoldBright
+                                    )
                                 )
                             }
                         }

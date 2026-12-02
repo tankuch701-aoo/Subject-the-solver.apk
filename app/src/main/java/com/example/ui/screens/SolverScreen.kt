@@ -141,6 +141,7 @@ fun SolverScreen(
     onQuickPromptClick: (String) -> Unit,
     onSubjectSelected: (SubjectCategory) -> Unit,
     onModelSelected: (String) -> Unit,
+    onRefreshLiveModels: () -> Unit,
     onEssayLengthSelected: (KhmerEssayLength) -> Unit,
     onCountrySelected: (com.example.data.curriculum.CountryCurriculum) -> Unit,
     onCustomCountrySelected: (String) -> Unit,
@@ -548,6 +549,8 @@ fun SolverScreen(
                                 isKhmer = isKhmerContext,
                                 isSlashMenuVisible = showSlashMenu,
                                 onSubjectSelected = onSubjectSelected,
+                                onModelSelected = onModelSelected,
+                                onRefreshLiveModels = onRefreshLiveModels,
                                 onEssayLengthSelected = onEssayLengthSelected,
                                 onInputChanged = { newText ->
                                     dismissedSlashForText = null
@@ -582,6 +585,7 @@ fun SolverScreen(
                                     uiState = uiState,
                                     onTitleChanged = onCreateTitleChanged,
                                     onSubjectSelected = onCreateSubjectSelected,
+                                    onModelSelected = onModelSelected,
                                     onNotesChanged = onCreateNotesChanged,
                                     onTargetPagesSelected = onCreateTargetPagesSelected,
                                     onPickMultipleImagesClick = onPickCreateImagesClick,
@@ -649,6 +653,9 @@ fun SolverScreen(
                 strings = strings,
                 languageCode = uiState.languageCode,
                 selectedModelId = uiState.selectedModelId,
+                availableLiveModels = uiState.availableLiveModels,
+                isLoadingLiveModels = uiState.isLoadingLiveModels,
+                liveModelsError = uiState.liveModelsError,
                 essayLength = uiState.essayLength,
                 autoSolveOnAttach = uiState.autoSolveOnAttach,
                 savedCustomApiKey = uiState.customGeminiApiKey,
@@ -662,6 +669,7 @@ fun SolverScreen(
                 memoryStatusMessage = uiState.memoryStatusMessage,
                 memoryErrorMessage = uiState.memoryErrorMessage,
                 onSelectModel = onModelSelected,
+                onRefreshLiveModels = onRefreshLiveModels,
                 onSelectEssayLength = onEssayLengthSelected,
                 onToggleAutoSolve = onToggleAutoSolve,
                 onSaveApiKey = onSaveApiKey,
@@ -1073,6 +1081,8 @@ private fun ChatInputBar(
     isKhmer: Boolean,
     isSlashMenuVisible: Boolean,
     onSubjectSelected: (SubjectCategory) -> Unit,
+    onModelSelected: (String) -> Unit,
+    onRefreshLiveModels: () -> Unit,
     onEssayLengthSelected: (KhmerEssayLength) -> Unit,
     onInputChanged: (String) -> Unit,
     onSlashButtonClick: () -> Unit,
@@ -1088,6 +1098,7 @@ private fun ChatInputBar(
     }
 
     var isSubjectDropdownOpen by remember { mutableStateOf(false) }
+    var isModelDropdownOpen by remember { mutableStateOf(false) }
     var subjectSearchQuery by remember { mutableStateOf("") }
 
     val filteredSubjects = remember(uiState.sortedSubjects, subjectSearchQuery, strings.subjectNames) {
@@ -1375,6 +1386,108 @@ private fun ChatInputBar(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Quick In-Box AI Model Switcher Dropdown
+                Box {
+                    val activeModel = GeminiModelCatalog.findById(uiState.selectedModelId)
+                    Surface(
+                        onClick = {
+                            if (uiState.availableLiveModels.isEmpty() && !uiState.isApiKeyMissing) {
+                                onRefreshLiveModels()
+                            }
+                            isModelDropdownOpen = true
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = AngkorLogoDeep,
+                        border = BorderStroke(1.dp, KbachGoldBright.copy(alpha = 0.7f)),
+                        modifier = Modifier.testTag("chat_box_model_dropdown")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = activeModel.id,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = KbachGoldBright,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ExpandMore,
+                                contentDescription = "Select AI Model",
+                                tint = KbachGoldBright,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = isModelDropdownOpen,
+                        onDismissRequest = { isModelDropdownOpen = false },
+                        modifier = Modifier
+                            .widthIn(min = 250.dp, max = 330.dp)
+                            .background(MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = strings.modelSectionTitle,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            val allQuickModels = (GeminiModelCatalog.models.map { it.id } + uiState.availableLiveModels.map { it.id }).distinct()
+                            allQuickModels.forEach { mId ->
+                                val opt = GeminiModelCatalog.findById(mId)
+                                val isSel = activeModel.id == mId
+                                Surface(
+                                    onClick = {
+                                        onModelSelected(mId)
+                                        isModelDropdownOpen = false
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSel) AngkorLogoDeep else Color.Transparent,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (isKhmer) opt.khmerName else opt.displayName,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isSel) KbachGoldBright else MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = opt.apiModelId,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isSel) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (isSel) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = KbachGoldBright,
+                                                modifier = Modifier.size(16.dp)
+                                            )
                                         }
                                     }
                                 }

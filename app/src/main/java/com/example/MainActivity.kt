@@ -230,6 +230,7 @@ class MainActivity : ComponentActivity() {
                             onQuickPromptClick = { prompt -> viewModel.sendMessage(overridePrompt = prompt) },
                             onSubjectSelected = viewModel::selectSubject,
                             onModelSelected = viewModel::selectModel,
+                            onRefreshLiveModels = { viewModel.refreshAvailableModels() },
                             onEssayLengthSelected = viewModel::selectEssayLength,
                             onCountrySelected = viewModel::selectCountry,
                             onCustomCountrySelected = viewModel::selectCustomCountry,

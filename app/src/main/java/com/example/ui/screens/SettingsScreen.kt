@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.UploadFile
@@ -93,6 +94,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.ai.ApiKeyCheckResult
 import com.example.data.ai.ApiKeySource
+import com.example.data.ai.DiscoveredGeminiModel
 import com.example.data.ai.GeminiApiClient
 import com.example.data.ai.GeminiModelCatalog
 import com.example.data.ai.GetKeyLinkCheckResult
@@ -109,6 +111,9 @@ fun SettingsScreen(
     strings: LocalizedUiStrings,
     languageCode: String,
     selectedModelId: String,
+    availableLiveModels: List<DiscoveredGeminiModel>,
+    isLoadingLiveModels: Boolean,
+    liveModelsError: String?,
     essayLength: KhmerEssayLength,
     autoSolveOnAttach: Boolean,
     savedCustomApiKey: String,
@@ -122,10 +127,11 @@ fun SettingsScreen(
     memoryStatusMessage: String?,
     memoryErrorMessage: String?,
     onSelectModel: (String) -> Unit,
+    onRefreshLiveModels: () -> Unit,
     onSelectEssayLength: (KhmerEssayLength) -> Unit,
     onToggleAutoSolve: (Boolean) -> Unit,
     onSaveApiKey: (String) -> Unit,
-    onClearApiKey: () -> Unit,
+    onClearApiKey: ( ) -> Unit,
     onVerifyCurrentKey: (String) -> Unit,
     onCheckAndGetKeyLink: () -> Unit,
     onImportLessonFileClick: () -> Unit,
@@ -299,7 +305,7 @@ fun SettingsScreen(
                     subtitle = strings.modelSectionSubtitle,
                     icon = Icons.Rounded.AutoAwesome
                 ) {
-                    // 5 Beautiful Gemini AI Model Cards
+                    // 5 Beautiful Gemini AI Model Cards + Existing Account Live Models
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         GeminiModelCatalog.models.forEachIndexed { index, model ->
                             val isSelected = model.id == activeProfile.id
@@ -392,6 +398,101 @@ fun SettingsScreen(
                                             contentDescription = null,
                                             tint = KbachGoldBright
                                         )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Existing Live Models from the User's Gemini API Key
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, KbachGoldBright.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (isKhmer) {
+                                            "ម៉ូដែល AI មានស្រាប់ពី API Key (${availableLiveModels.size})"
+                                        } else {
+                                            "Existing Live Models on API Key (${availableLiveModels.size})"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    FilledTonalButton(
+                                        onClick = onRefreshLiveModels,
+                                        enabled = !isLoadingLiveModels,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.testTag("refresh_live_models_button")
+                                    ) {
+                                        if (isLoadingLiveModels) {
+                                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Refresh,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.size(4.dp))
+                                        Text(if (isKhmer) "ទាញយក" else "Sync", maxLines = 1)
+                                    }
+                                }
+
+                                if (!liveModelsError.isNullOrBlank()) {
+                                    Text(
+                                        text = liveModelsError,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+
+                                if (availableLiveModels.isEmpty() && !isLoadingLiveModels) {
+                                    Text(
+                                        text = if (isKhmer) {
+                                            "បញ្ចូល API Key ខាងក្រោម ហើយចុច ទាញយក ដើម្បីមើលម៉ូដែល Gemini ផ្ទាល់ទាំងអស់សម្រាប់គណនីអ្នក។"
+                                        } else {
+                                            "Save your API Key below and tap Sync to load all live Gemini models enabled on your account."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        availableLiveModels.forEach { liveModel ->
+                                            val isLiveSelected = activeProfile.id == liveModel.id
+                                            FilterChip(
+                                                selected = isLiveSelected,
+                                                onClick = { onSelectModel(liveModel.id) },
+                                                label = {
+                                                    Text(
+                                                        text = liveModel.id,
+                                                        style = MaterialTheme.typography.labelMedium.copy(
+                                                            fontWeight = if (isLiveSelected) FontWeight.Bold else FontWeight.Medium
+                                                        )
+                                                    )
+                                                },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = AngkorLogoDeep,
+                                                    selectedLabelColor = KbachGoldBright
+                                                ),
+                                                modifier = Modifier.testTag("live_model_chip_${liveModel.id}")
+                                            )
+                                        }
                                     }
                                 }
                             }

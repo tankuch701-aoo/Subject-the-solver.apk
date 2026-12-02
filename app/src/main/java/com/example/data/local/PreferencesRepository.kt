@@ -64,7 +64,7 @@ class PreferencesRepository(private val context: Context) {
         val autoSolve = prefs[Keys.AUTO_SOLVE_ON_ATTACH] ?: true
         val rawStoredApiKey = prefs[Keys.CUSTOM_GEMINI_API_KEY]?.trim().orEmpty()
         val customApiKey = ApiKeyCrypto.decrypt(rawStoredApiKey)
-        val modelId = GeminiModelCatalog.findById(prefs[Keys.SELECTED_MODEL_ID]).id
+        val modelId = GeminiModelCatalog.sanitizeOrMigrateModelId(prefs[Keys.SELECTED_MODEL_ID])
         val essayLength = KhmerEssayLength.fromId(prefs[Keys.ESSAY_LENGTH])
         val loggedInUserId = prefs[Keys.LOGGED_IN_USER_ID]?.takeIf { it > 0L }
         val hideTutorial = prefs[Keys.HIDE_ONBOARDING_TUTORIAL] ?: false
@@ -137,7 +137,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun updateSelectedModel(modelId: String) {
-        val safeModel = GeminiModelCatalog.findById(modelId).id
+        val safeModel = GeminiModelCatalog.sanitizeOrMigrateModelId(modelId)
         context.dataStore.edit { prefs ->
             prefs[Keys.SELECTED_MODEL_ID] = safeModel
         }

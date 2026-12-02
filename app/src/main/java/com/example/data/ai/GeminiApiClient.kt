@@ -53,6 +53,16 @@ data class GetKeyLinkCheckResult(
     val statusNote: String
 )
 
+data class GeneratedLessonResult(
+    val content: String,
+    val usedModelId: String
+)
+
+data class StreamSolveUpdate(
+    val text: String,
+    val usedModelId: String
+)
+
 class GeminiApiClient {
 
     private val client = OkHttpClient.Builder()
@@ -78,7 +88,14 @@ class GeminiApiClient {
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
-    private val fallbackModels = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite")
+    private val fallbackModels = listOf(
+        "gemini-3.8-flash",
+        "gemini-flash-latest",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-4-hydrogen",
+        "gemini-2.5-flash"
+    )
 
     companion object {
         private const val TAG = "GeminiApiClient"
@@ -189,6 +206,78 @@ class GeminiApiClient {
         }
     }
 
+    suspend fun fetchAvailableModels(customApiKey: String): Result<List<DiscoveredGeminiModel>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val key = resolveEffectiveApiKey(customApiKey)
+                if (key.isEmpty()) throw MissingGeminiApiKeyException()
+
+                val request = Request.Builder()
+                    .url("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")
+                    .cacheControl(CacheControl.FORCE_NETWORK)
+                    .addHeader("Cache-Control", "no-store")
+                    .addHeader("x-goog-api-key", key)
+                    .get()
+                    .build()
+
+                probeClient.newCall(request).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        throw GeminiApiException(resp.code, parseApiErrorMessage(raw, resp.code))
+                    }
+                    val root = JSONObject(raw)
+                    val arr = root.optJSONArray("models") ?: JSONArray()
+                    val list = mutableListOf<DiscoveredGeminiModel>()
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val fullName = obj.optString("name", "")
+                        val cleanId = fullName.removePrefix("models/").trim()
+                        if (cleanId.isBlank() || GeminiModelCatalog.isRetiredModelId(cleanId)) continue
+
+                        val methods = obj.optJSONArray("supportedGenerationMethods") ?: continue
+                        var supportsGenerateContent = false
+                        for (m in 0 until methods.length()) {
+                            if (methods.optString(m) == "generateContent") {
+                                supportsGenerateContent = true
+                                break
+                            }
+                        }
+                        if (!supportsGenerateContent) continue
+
+                        list.add(
+                            DiscoveredGeminiModel(
+                                id = cleanId,
+                                displayName = obj.optString("displayName", cleanId).ifBlank { cleanId },
+                                description = obj.optString("description", "").trim(),
+                                inputTokenLimit = obj.optInt("inputTokenLimit", 0),
+                                outputTokenLimit = obj.optInt("outputTokenLimit", 0)
+                            )
+                        )
+                    }
+                    list.distinctBy { it.id }.sortedWith(
+                        compareByDescending<DiscoveredGeminiModel> { modelSortPriority(it.id) }
+                            .thenBy { it.id }
+                    )
+                }
+            }
+        }
+
+    private fun modelSortPriority(id: String): Int {
+        val lower = id.lowercase()
+        return when {
+            lower == "gemini-3.8-flash" -> 100
+            lower.startsWith("gemini-4-") -> 95
+            lower == "gemini-flash-latest" -> 90
+            lower == "gemini-pro-latest" -> 88
+            lower.startsWith("gemini-3.8") -> 85
+            lower.startsWith("gemini-3.6") -> 80
+            lower.startsWith("gemini-3.5") -> 75
+            lower.startsWith("gemini-3") -> 70
+            lower.startsWith("gemini-2.5") -> 50
+            else -> 30
+        }
+    }
+
     suspend fun extractLessonMemoryFromFile(
         customApiKey: String,
         modelId: String,
@@ -230,13 +319,14 @@ class GeminiApiClient {
         }
 
         val profile = GeminiModelCatalog.findById(modelId)
-        val raw = executeUnaryWithFallback(effectiveKey, profile.apiModelId, root.toString())
+        val (raw, _) = executeUnaryWithFallback(effectiveKey, profile.apiModelId, emptyList(), root.toString())
         KhmerOutputSanitizer.sanitize(raw)
     }
 
     fun streamSolveProblem(
         customApiKey: String,
         modelId: String,
+        discoveredModelIds: List<String> = emptyList(),
         history: List<ChatMessageEntity>,
         userText: String,
         attachmentPath: String?,
@@ -251,7 +341,7 @@ class GeminiApiClient {
         lessonMemoryContext: String,
         explicitLevelLabel: String? = null,
         customSubjectOverride: String? = null
-    ): Flow<String> = flow {
+    ): Flow<StreamSolveUpdate> = flow {
         val effectiveKey = resolveEffectiveApiKey(customApiKey)
         if (effectiveKey.isEmpty()) {
             throw MissingGeminiApiKeyException()
@@ -282,7 +372,12 @@ class GeminiApiClient {
             temperature = modelProfile.temperature
         )
 
-        val response = executeStreamWithFallback(effectiveKey, modelProfile.apiModelId, requestPayload)
+        val (response, resolvedModelId) = executeStreamWithFallback(
+            apiKey = effectiveKey,
+            preferredModel = modelProfile.apiModelId,
+            extraFallbacks = discoveredModelIds,
+            payloadJson = requestPayload
+        )
         response.use { res ->
             val body = res.body ?: throw GeminiApiException(res.code, "Empty response body from Gemini API.")
             val reader = body.byteStream().bufferedReader(Charsets.UTF_8)
@@ -302,13 +397,13 @@ class GeminiApiClient {
                             countryCode = country.countryCode,
                             languageCode = languageCode
                         )
-                        emit(sanitized)
+                        emit(StreamSolveUpdate(text = sanitized, usedModelId = resolvedModelId))
                     }
                 }
             }
 
             if (accumulated.isBlank()) {
-                throw GeminiApiException(500, "Gemini API returned an empty solution.")
+                throw GeminiApiException(500, "Gemini API ($resolvedModelId) returned an empty solution.")
             }
         }
     }.flowOn(Dispatchers.IO)
@@ -356,7 +451,7 @@ class GeminiApiClient {
 
         try {
             val activeModel = GeminiModelCatalog.findById(modelId).apiModelId
-            val raw = executeUnaryWithFallback(effectiveKey, activeModel, bodyJson)
+            val (raw, _) = executeUnaryWithFallback(effectiveKey, activeModel, emptyList(), bodyJson)
             KhmerOutputSanitizer.sanitizeIfKhmer(raw, country.countryCode, languageCode)
         } catch (e: CancellationException) {
             throw e
@@ -366,6 +461,7 @@ class GeminiApiClient {
     suspend fun generateCleanLessonPages(
         customApiKey: String,
         modelId: String,
+        discoveredModelIds: List<String> = emptyList(),
         title: String,
         subjectName: String,
         targetPages: Int,
@@ -373,7 +469,7 @@ class GeminiApiClient {
         imagePaths: List<String>,
         country: CountryCurriculum,
         languageCode: String
-    ): String = withContext(Dispatchers.IO) {
+    ): GeneratedLessonResult = withContext(Dispatchers.IO) {
         val effectiveKey = resolveEffectiveApiKey(customApiKey)
         if (effectiveKey.isEmpty()) {
             throw MissingGeminiApiKeyException()
@@ -396,33 +492,41 @@ class GeminiApiClient {
             - Subject: $subjectName.
             - Country Curriculum Context: ${country.nameEn} (${country.authorityName}).
             - Requested Output Pages: $safePages clean page(s), labeled clearly as "${if (isKhmer) "ទំព័រទី ១" else "Page 1"}", "${if (isKhmer) "ទំព័រទី ២" else "Page 2"}", etc.
-            - Carefully transcribe every equation, geometry label, diagram takeaway, and solution step visible in the attached images, correct messy handwriting/layout, and organize into easy-to-study steps and final answers.
-            - If multiple images are provided, synthesize ALL pages accurately and reference which image/part corresponds to each page.
+            - Carefully transcribe every equation, geometry label, diagram takeaway, and solution step visible in the attached images, verify calculations, correct messy handwriting/layout, and organize into easy-to-study steps and final answers.
+            - If multiple images are provided, synthesize ALL pages accurately and reference which picture corresponds to each page.
             - $noSignRule
             - Thailand and Thai language are strictly not allowed.
         """.trimIndent()
 
         val parts = JSONArray()
         val maxAttachmentBytes = 12L * 1024L * 1024L
+        var attachedCount = 0
         imagePaths.take(10).forEachIndexed { idx, path ->
             val file = File(path)
             if (file.exists() && file.isFile && file.length() in 1L..maxAttachmentBytes) {
                 val bytes = file.readBytes()
+                val mime = detectImageMimeType(bytes)
                 val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
                 parts.put(JSONObject().apply {
                     put("inline_data", JSONObject().apply {
-                        put("mime_type", "image/jpeg")
+                        put("mime_type", mime)
                         put("data", b64)
                     })
                 })
                 parts.put(JSONObject().put("text", "Attached Picture #${idx + 1}"))
+                attachedCount++
             }
+        }
+
+        if (attachedCount == 0 && imagePaths.isNotEmpty() && sourceNotes.isBlank()) {
+            throw GeminiApiException(400, "Attached images could not be read from storage. Please re-pick the pictures.")
         }
 
         val promptText = buildString {
             appendLine("Lesson / Problem Title: ${title.ifBlank { "Untitled Study Lesson" }}")
             appendLine("Subject: $subjectName")
             appendLine("Target Clear Pages: $safePages")
+            appendLine("Attached Pictures Count: $attachedCount")
             if (sourceNotes.isNotBlank()) {
                 appendLine("Student Notes / Instructions:")
                 appendLine(sourceNotes)
@@ -446,38 +550,79 @@ class GeminiApiClient {
                 })
             })
             put("generationConfig", JSONObject().apply {
-                put("temperature", 0.25)
+                put("temperature", modelProfile.temperature)
                 put("maxOutputTokens", 32768)
             })
         }
 
-        val raw = executeUnaryWithFallback(effectiveKey, modelProfile.apiModelId, root.toString())
+        val (raw, usedModel) = executeUnaryWithFallback(
+            apiKey = effectiveKey,
+            preferredModel = modelProfile.apiModelId,
+            extraFallbacks = discoveredModelIds,
+            payloadJson = root.toString()
+        )
         val cleaned = KhmerOutputSanitizer.sanitizeIfKhmer(raw, country.countryCode, languageCode)
         if (cleaned.isBlank()) {
-            throw GeminiApiException(500, "AI returned empty lesson content. Please try again.")
+            throw GeminiApiException(500, "AI ($usedModel) returned empty lesson content. Try fewer images or switch model.")
         }
-        cleaned
+        GeneratedLessonResult(content = cleaned, usedModelId = usedModel)
     }
 
-    private fun isModelUnavailableResponse(code: Int, errBody: String): Boolean =
-        code == 404 ||
-            (code == 400 && (errBody.contains("not found", ignoreCase = true) ||
+    private fun detectImageMimeType(bytes: ByteArray): String {
+        if (bytes.size >= 8 &&
+            bytes[0] == 0x89.toByte() &&
+            bytes[1] == 0x50.toByte() &&
+            bytes[2] == 0x4E.toByte() &&
+            bytes[3] == 0x47.toByte()
+        ) return "image/png"
+        if (bytes.size >= 12 &&
+            bytes[0] == 'R'.code.toByte() &&
+            bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() &&
+            bytes[9] == 'E'.code.toByte()
+        ) return "image/webp"
+        return "image/jpeg"
+    }
+
+    private fun isModelUnavailableResponse(code: Int, errBody: String): Boolean {
+        if (code == 404 || code == 503) return true
+        if (code == 400 && (errBody.contains("not found", ignoreCase = true) ||
                 errBody.contains("not supported", ignoreCase = true) ||
                 errBody.contains("deprecated", ignoreCase = true) ||
-                errBody.contains("invalid model", ignoreCase = true)))
+                errBody.contains("retired", ignoreCase = true) ||
+                errBody.contains("invalid model", ignoreCase = true) ||
+                errBody.contains("unknown model", ignoreCase = true))) {
+            return true
+        }
+        if (code == 429 && errBody.contains("quota", ignoreCase = true)) {
+            return true
+        }
+        return false
+    }
+
+    private fun buildCandidateModelChain(preferredModel: String, extraFallbacks: List<String>): List<String> {
+        val cleanPreferred = GeminiModelCatalog.sanitizeOrMigrateModelId(preferredModel)
+        return (listOf(cleanPreferred) + extraFallbacks + fallbackModels)
+            .map { it.removePrefix("models/").trim() }
+            .filter { it.isNotBlank() && !GeminiModelCatalog.isRetiredModelId(it) }
+            .distinct()
+    }
 
     private fun executeStreamWithFallback(
         apiKey: String,
         preferredModel: String,
+        extraFallbacks: List<String>,
         payloadJson: String
-    ): okhttp3.Response {
-        val candidates = (listOf(preferredModel) + fallbackModels).distinct()
+    ): Pair<okhttp3.Response, String> {
+        val candidates = buildCandidateModelChain(preferredModel, extraFallbacks)
         var lastCode = 500
         var lastErr = ""
 
         for (candidate in candidates) {
             val resp = callStreamEndpoint(apiKey, candidate, payloadJson)
-            if (resp.isSuccessful) return resp
+            if (resp.isSuccessful) return resp to candidate
 
             lastCode = resp.code
             lastErr = resp.body?.string().orEmpty()
@@ -495,9 +640,10 @@ class GeminiApiClient {
     private fun executeUnaryWithFallback(
         apiKey: String,
         preferredModel: String,
+        extraFallbacks: List<String>,
         payloadJson: String
-    ): String {
-        val candidates = (listOf(preferredModel) + fallbackModels).distinct()
+    ): Pair<String, String> {
+        val candidates = buildCandidateModelChain(preferredModel, extraFallbacks)
         var lastCode = 500
         var lastErr = ""
 
@@ -506,7 +652,13 @@ class GeminiApiClient {
             if (resp.isSuccessful) {
                 val raw = resp.body?.string().orEmpty()
                 resp.close()
-                return extractTextFromCandidateJson(raw)
+                val text = extractTextFromCandidateJson(raw)
+                if (text.isNotBlank()) return text to candidate
+                val blockReason = extractBlockOrFinishReason(raw)
+                if (!blockReason.isNullOrBlank()) {
+                    throw GeminiApiException(422, "Gemini ($candidate) stopped: $blockReason")
+                }
+                return "" to candidate
             }
             lastCode = resp.code
             lastErr = resp.body?.string().orEmpty()
@@ -515,6 +667,7 @@ class GeminiApiClient {
             if (!isModelUnavailableResponse(lastCode, lastErr)) {
                 throw GeminiApiException(lastCode, parseApiErrorMessage(lastErr, lastCode))
             }
+            Log.w(TAG, "Unary model $candidate unavailable ($lastCode), trying next fallback")
         }
 
         throw GeminiApiException(lastCode, parseApiErrorMessage(lastErr, lastCode))
@@ -786,11 +939,26 @@ class GeminiApiClient {
             val sb = StringBuilder()
             for (i in 0 until parts.length()) {
                 val part = parts.optJSONObject(i) ?: continue
+                if (part.optBoolean("thought", false)) continue
                 val t = part.optString("text", "")
                 if (t.isNotEmpty()) sb.append(t)
             }
             sb.toString()
         }.getOrDefault("")
+    }
+
+    private fun extractBlockOrFinishReason(jsonStr: String): String? {
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            val block = obj.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
+            if (block.isNotBlank()) return@runCatching "Blocked ($block)"
+            val candidates = obj.optJSONArray("candidates")
+            if (candidates != null && candidates.length() > 0) {
+                val finish = candidates.getJSONObject(0).optString("finishReason", "")
+                if (finish.isNotBlank() && finish != "STOP") return@runCatching finish
+            }
+            null
+        }.getOrNull()
     }
 
     private fun parseApiErrorMessage(raw: String, code: Int): String {
