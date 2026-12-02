@@ -340,7 +340,8 @@ class GeminiApiClient {
         essayLength: KhmerEssayLength,
         lessonMemoryContext: String,
         explicitLevelLabel: String? = null,
-        customSubjectOverride: String? = null
+        customSubjectOverride: String? = null,
+        drawingModeEnabled: Boolean = true
     ): Flow<StreamSolveUpdate> = flow {
         val effectiveKey = resolveEffectiveApiKey(customApiKey)
         if (effectiveKey.isEmpty()) {
@@ -359,7 +360,8 @@ class GeminiApiClient {
             userPrompt = userText,
             explicitLevelLabel = explicitLevelLabel,
             customSubjectOverride = customSubjectOverride,
-            qualityHint = modelProfile.promptQualityHint
+            qualityHint = modelProfile.promptQualityHint,
+            drawingModeEnabled = drawingModeEnabled
         )
 
         val requestPayload = buildChatRequestBody(
@@ -710,7 +712,8 @@ class GeminiApiClient {
         userPrompt: String,
         explicitLevelLabel: String? = null,
         customSubjectOverride: String? = null,
-        qualityHint: String = ""
+        qualityHint: String = "",
+        drawingModeEnabled: Boolean = true
     ): String {
         val countryLabel = customCountryName?.takeIf { it.isNotBlank() } ?: "${country.nameEn} (${country.nameNative})"
         val langInfo = CurriculumCatalog.findLanguageByCode(languageCode)
@@ -718,6 +721,8 @@ class GeminiApiClient {
         val subjectLabel = when {
             !customSubjectOverride.isNullOrBlank() -> "Custom Subject specified by student: $customSubjectOverride"
             selectedSubject == SubjectCategory.ALL -> "Auto-detect any subject from the user's question, image, or file"
+            selectedSubject == SubjectCategory.ART -> "Art & Drawing / សិល្បៈ (Sketching, Perspective, Color Harmony, Khmer Kbach & Visual Composition)"
+            selectedSubject == SubjectCategory.ENGLISH -> "English Subject / ភាសាអង់គ្លេស (Grammar, Reading Comprehension, Writing, Vocabulary & Visual Scene Diagrams)"
             else -> selectedSubject.name.replace('_', ' ')
         }
         val effectiveLevelText = explicitLevelLabel?.takeIf { it.isNotBlank() }
@@ -732,60 +737,53 @@ class GeminiApiClient {
         val cambodiaKhmerRule = if (country.countryCode == "KH" || languageCode == "km") {
             """
             CAMBODIA / KHMER FORMULA & FORMATTING RULE (STRICT):
-            - For Cambodian (MoEYS) subjects and Khmer-language solutions, write ALL formulas (រូបមន្ត), theorem names, step explanations, and terminology strictly in authentic Khmer per Cambodian MoEYS textbooks (except standard mathematical/chemical symbols like sin, cos, ln, H₂O, and Foreign Language exercises).
+            - For Cambodian (MoEYS) subjects and Khmer-language solutions, write ALL formulas (រូបមន្ត), theorem names, step explanations, and terminology strictly in authentic Khmer per Cambodian MoEYS textbooks (except standard mathematical/chemical symbols like sin, cos, ln, H₂O, and English / Foreign Language exercises).
             - NEVER output the characters '*', '#', '{', or '}' anywhere in your Khmer response or formulas. Do NOT use Markdown asterisks (**), hash headings (#), or LaTeX curly braces ({ }). Use Unicode superscripts/subscripts (x², x³, H₂O), '×' for multiplication, '÷' or '/' for division, clean parentheses (), and clean Khmer numerals (១., ២., ៣.) or '•' for lists.
             """.trimIndent()
         } else {
             ""
         }
 
-        val isAlgebraOnly = selectedSubject == SubjectCategory.MATHEMATICS_ALGEBRA ||
-            (selectedSubject == SubjectCategory.ALL &&
-                (userPrompt.contains("ពិជគណិត") || userPrompt.contains("algebra", ignoreCase = true)) &&
-                !userPrompt.contains("ធរណីមាត្រ") &&
-                !userPrompt.contains("geometry", ignoreCase = true) &&
-                !userPrompt.contains("draw", ignoreCase = true) &&
-                !userPrompt.contains("គូរ"))
-
-        val isGeometryOrHomeEcon = !isAlgebraOnly && (
+        val isArtOrEnglishOrVisualSubject = selectedSubject == SubjectCategory.ART ||
+            selectedSubject == SubjectCategory.ENGLISH ||
             selectedSubject == SubjectCategory.MATHEMATICS_GEOMETRY ||
-                selectedSubject == SubjectCategory.HOME_ECONOMICS ||
-                userPrompt.contains("ធរណីមាត្រ") ||
-                userPrompt.contains("គេហវិទ្យា") ||
-                userPrompt.contains("geometry", ignoreCase = true) ||
-                userPrompt.contains("home economics", ignoreCase = true) ||
-                userPrompt.contains("draw", ignoreCase = true) ||
-                userPrompt.contains("គូរ") ||
-                userPrompt.contains("ផ្គុំ")
-            )
+            selectedSubject == SubjectCategory.HOME_ECONOMICS
 
-        val visualAbilityRule = when {
-            isAlgebraOnly -> {
-                """
-                MATHEMATICS ALGEBRA (ពិជគណិត) RULE (NO PICTURES NEEDED):
-                - This problem is Algebra (ពិជគណិត): solve purely with crisp step-by-step equations, substitutions, formulas, and final answer.
-                - Do NOT output a [VISUAL_BLUEPRINT] picture block unless the user explicitly asks to draw or plot a graph.
-                """.trimIndent()
+        val visualAbilityRule = if (!drawingModeEnabled) {
+            """
+            DRAWING PICTURES MODE: DISABLED BY USER
+            - The user explicitly turned OFF Drawing Pictures Mode for all subjects.
+            - Do NOT output any [VISUAL_BLUEPRINT] block anywhere in your response.
+            - Provide crystal-clear, step-by-step text explanations, formulas, color/grammar guides, and final answers only.
+            """.trimIndent()
+        } else {
+            val subjectSpecificVisualGuidance = when (selectedSubject) {
+                SubjectCategory.ART ->
+                    "ART (សិល្បៈ) DRAWING MODE: Sketch an artistic visual blueprint (horizon lines, temple/object silhouettes, symmetry axes, focal circles, proportion frames) and explain step-by-step drawing strokes, shading, and color palette harmony in FUSION steps."
+                SubjectCategory.ENGLISH ->
+                    "ENGLISH VISUAL LEARNING MODE: Draw a helpful visual diagram—such as a tense timeline, sentence-structure tree, vocabulary mind-map, or illustrated scene blueprint—to make the English lesson vivid and easy to remember."
+                SubjectCategory.MATHEMATICS_ALGEBRA ->
+                    "ALGEBRA VISUAL DRAWING MODE (ENABLED): Alongside crisp algebraic steps, draw a clean coordinate axes/function curve/parabola/intercept sketch inside [VISUAL_BLUEPRINT] showing key roots, vertex, or number-line intervals."
+                SubjectCategory.MATHEMATICS_GEOMETRY, SubjectCategory.HOME_ECONOMICS ->
+                    "GEOMETRY & HOME ECONOMICS VISUAL BLUEPRINT: Draw every geometric shape, angle, length, sewing pattern, or floor layout accurately in [VISUAL_BLUEPRINT] and explain how parts connect in FUSION steps."
+                else ->
+                    "UNIVERSAL SUBJECT DRAWING PICTURES MODE (ENABLED): For Physics (forces/circuits/rays), Chemistry (beakers/molecules/reaction setups), Biology (cell/organ sketches), History (timelines/maps), Literature (storyboards), Computer Science (flowcharts/trees), or Economics (supply-demand curves), draw a clear educational diagram in [VISUAL_BLUEPRINT] first!"
             }
-            isGeometryOrHomeEcon -> {
-                """
-                SPECIAL VISUAL & PART-FUSION ABILITY FOR MATHEMATICS GEOMETRY (ធរណីមាត្រ) & HOME ECONOMICS (គេហវិទ្យា):
-                - Because this involves geometry (ធរណីមាត្រ), diagrams, sewing patterns, floor/kitchen layouts, crafts, or Home Economics (គេហវិទ្យា) visual assembly:
-                  1. Carefully analyze every geometric shape, angle, length, or component inside the problem or attached picture.
-                  2. Include a clean [VISUAL_BLUEPRINT]...[/VISUAL_BLUEPRINT] block at the very top of your response using coordinates in 0..100 x 0..100 so the app draws the diagram directly on screen and explains how the parts fuse together into the target picture:
-                     [VISUAL_BLUEPRINT]
-                     TITLE: Short diagram title
-                     MODE: geometry or home_economics
-                     LINE: A(20,80) -> B(20,25) | AB=6cm | maroon
-                     RECT: (15,20) w=30 h=20 | Part A | teal
-                     CIRCLE: (50,55) r=18 | Circle O | gold
-                     POINT: A(20,80) | A
-                     FUSION: Clear step explaining which parts connect/fuse together and how to form the final picture
-                     [/VISUAL_BLUEPRINT]
-                  3. IMPORTANT: Inside [VISUAL_BLUEPRINT], only use color names from: maroon, gold, teal, indigo, coral. NEVER use '*', '#', '{', or '}' anywhere inside or outside the blueprint!
-                """.trimIndent()
-            }
-            else -> ""
+            """
+            UNIVERSAL DRAWING PICTURES MODE: ENABLED FOR EVERY SUBJECT${if (isArtOrEnglishOrVisualSubject) " (VISUAL PRIORITY SUBJECT)" else ""}
+            - $subjectSpecificVisualGuidance
+            - Include a clean [VISUAL_BLUEPRINT]...[/VISUAL_BLUEPRINT] block at the very top of your response using coordinates in 0..100 x 0..100 so the app renders the picture directly on screen and explains how the parts fuse together:
+              [VISUAL_BLUEPRINT]
+              TITLE: Short picture title
+              MODE: ${selectedSubject.id}
+              LINE: A(20,80) -> B(20,25) | Label | blue
+              RECT: (15,20) w=30 h=20 | Part A | teal
+              CIRCLE: (50,55) r=18 | Focal Point | gold
+              POINT: A(20,80) | A
+              FUSION: Clear step explaining how lines, shapes, colors, or concepts fuse together into the final picture
+              [/VISUAL_BLUEPRINT]
+            - IMPORTANT: Inside [VISUAL_BLUEPRINT], only use color names from: blue, maroon, gold, teal, indigo, coral, emerald, purple. NEVER use '*', '#', '{', or '}' anywhere inside or outside the blueprint!
+            """.trimIndent()
         }
 
         val isKhmerLiteratureEssay = selectedSubject == SubjectCategory.LITERATURE ||
@@ -832,7 +830,7 @@ class GeminiApiClient {
             2. Thailand and the Thai language are STRICTLY NOT ALLOWED in this application. Never use Thai script/language, never translate into Thai, and never provide Thailand-specific curriculum advice. If a user asks for Thailand or Thai translation, politely decline and offer support for any other global language or country curriculum instead.
 
             SOLVING RULES:
-            1. Solve EVERY subject accurately (Mathematics, Physics, Chemistry, Biology, Literature / ភាសាខ្មែរ, History & Civics, Computer Science, Economics, Home Economics / គេហវិទ្យា, Languages).
+            1. Solve EVERY subject accurately (Mathematics, Physics, Chemistry, Biology, Literature / ភាសាខ្មែរ, English, Art & Drawing / សិល្បៈ, History & Civics, Computer Science, Economics, Home Economics / គេហវិទ្យា, Other Languages).
             2. Cross-check the detected subject against the student's Country Curriculum Data above and any Imported Lesson Memory so answers match the exact class curriculum fast.
             3. Begin your answer with a concise 1-line curriculum header showing Detected Subject + Local Curriculum Priority (after [VISUAL_BLUEPRINT] if included).
             4. Give an immediate, clear, step-by-step solution with formulas, substitutions, reasoning, and a clearly highlighted Final Answer.

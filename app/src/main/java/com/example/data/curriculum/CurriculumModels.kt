@@ -8,6 +8,8 @@ enum class SubjectCategory(val id: String) {
     CHEMISTRY("chemistry"),
     BIOLOGY("biology"),
     LITERATURE("literature"),
+    ENGLISH("english"),
+    ART("art"),
     HISTORY_CIVICS("history_civics"),
     COMPUTER_SCIENCE("computer_science"),
     ECONOMICS("economics"),

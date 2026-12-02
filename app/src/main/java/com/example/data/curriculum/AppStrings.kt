@@ -59,6 +59,13 @@ data class LocalizedUiStrings(
     val essayLengthTitle: String,
     val visualBlueprintTitle: String,
     val partFusionTitle: String,
+    // 5 UI Interfaces & Drawing Pictures Mode
+    val uiThemeSectionTitle: String,
+    val uiThemeSectionSubtitle: String,
+    val drawingModeTitle: String,
+    val drawingModeSubtitle: String,
+    val drawingModeOnLabel: String,
+    val drawingModeOffLabel: String,
     // 3 Main Contents Row Tabs
     val tabChat: String,
     val tabCreate: String,
@@ -194,8 +201,14 @@ object AppStrings {
         installUrlMemory = "បញ្ចូលទៅ Memory",
         emptyLessonMemory = "មិនទាន់មានមេរៀនរក្សាទុកក្នុង Memory នៅឡើយទេ",
         essayLengthTitle = "ប្រវែងតែងសេចក្តី (ភាសាខ្មែរ)",
-        visualBlueprintTitle = "គំនូសប្លង់រូបភាព (ធរណីមាត្រ / គេហវិទ្យា)",
+        visualBlueprintTitle = "គំនូសប្លង់រូបភាព (គូររូប & ធរណីមាត្រ)",
         partFusionTitle = "ព័ត៌មានលម្អិតពីការផ្គុំផ្នែកនីមួយៗ",
+        uiThemeSectionTitle = "ជ្រើសរើសផ្ទៃ UI ទាំង ៥ (ប្តូរពណ៌ និងរចនាបថទាំងមូល)",
+        uiThemeSectionSubtitle = "ផ្ទៃ UI គោលឥឡូវគឺពណ៌ខៀវ — លោកអ្នកអាចផ្លាស់ប្តូរផ្ទៃ UI ទាំង ៥ នៅទីនេះបានភ្លាមៗ",
+        drawingModeTitle = "មុខងារគូររូបភាពសម្រាប់គ្រប់មុខវិជ្ជា",
+        drawingModeSubtitle = "បើក ឬបិទការគូររូបភាព និងគំនូសប្លង់ពន្យល់ (សិល្បៈ, អង់គ្លេស, គណិត, រូប, គីមី...)",
+        drawingModeOnLabel = "គូររូប: បើក",
+        drawingModeOffLabel = "គូររូប: បិទ",
         tabChat = "ជជែកដោះស្រាយ",
         tabCreate = "បង្កើតមេរៀន",
         tabOnlineList = "បញ្ជីសាធារណៈ",
@@ -257,11 +270,13 @@ object AppStrings {
             SubjectCategory.CHEMISTRY to "គីមីវិទ្យា",
             SubjectCategory.BIOLOGY to "ជីវវិទ្យា",
             SubjectCategory.LITERATURE to "ភាសាខ្មែរ",
+            SubjectCategory.ENGLISH to "ភាសាអង់គ្លេស (English)",
+            SubjectCategory.ART to "សិល្បៈ (គូររូប)",
             SubjectCategory.HISTORY_CIVICS to "ប្រវត្តិ-ភូមិ-សីលធម៌",
             SubjectCategory.COMPUTER_SCIENCE to "ព័ត៌មានវិទ្យា",
             SubjectCategory.ECONOMICS to "សេដ្ឋកិច្ច",
             SubjectCategory.HOME_ECONOMICS to "គេហវិទ្យា",
-            SubjectCategory.FOREIGN_LANGUAGES to "ភាសាបរទេស"
+            SubjectCategory.FOREIGN_LANGUAGES to "ភាសាបរទេសផ្សេងៗ"
         ),
         gradeNames = mapOf(
             GradeLevel.PRIMARY to "បឋមសិក្សា",
@@ -270,10 +285,11 @@ object AppStrings {
             GradeLevel.UNIVERSITY to "សាកលវិទ្យាល័យ"
         ),
         samplePrompts = listOf(
-            SubjectCategory.MATHEMATICS_ALGEBRA to "ដោះស្រាយសមីការពិជគណិត៖ 2x² - 5x + 2 = 0 និងគណនាលីមីត lim(x→2) (x² - 4)/(x - 2) ដោយមិនបាច់គូររូប",
+            SubjectCategory.ART to "គូររូបភាពទេសភាពវត្តអង្គរ ឬក្បាច់ភ្ញីទេសខ្មែរជាមួយការណែនាំពណ៌ និងជំហានគូរផ្នែកនីមួយៗ",
+            SubjectCategory.ENGLISH to "Write & draw a visual story scene for: 'Daily School Life in Cambodia' with Past Simple grammar",
+            SubjectCategory.MATHEMATICS_ALGEBRA to "ដោះស្រាយសមីការពិជគណិត៖ 2x² - 5x + 2 = 0 និងគណនាលីមីត lim(x→2) (x² - 4)/(x - 2)",
             SubjectCategory.MATHEMATICS_GEOMETRY to "គូររូបធរណីមាត្រ និងពន្យល់ការផ្គុំផ្នែក៖ ត្រីកោណកែង ABC កែងត្រង់ A មាន AB = 6cm, AC = 8cm រក BC និងផ្ទៃក្រឡា",
-            SubjectCategory.LITERATURE to "តែងសេចក្តីប្រភេទពិភាក្សាឱ្យបាន ១០០+ បន្ទាត់ អំពីតួនាទីនៃការអប់រំ និងសីលធម៌យុវជនក្នុងសង្គម",
-            SubjectCategory.HOME_ECONOMICS to "គូរប្លង់ផ្គុំផ្នែកសម្រាប់កាត់ដេរអាវប្រពៃណី ឬប្លង់បន្ទប់គេហវិទ្យា និងពន្យល់ផ្នែកផ្គុំចូលគ្នា"
+            SubjectCategory.LITERATURE to "តែងសេចក្តីប្រភេទពិភាក្សាឱ្យបាន ១០០+ បន្ទាត់ អំពីតួនាទីនៃការអប់រំ និងសីលធម៌យុវជនក្នុងសង្គម"
         )
     )
 
@@ -336,6 +352,12 @@ object AppStrings {
         essayLengthTitle = "Essay Length (ភាសាខ្មែរ / Writing)",
         visualBlueprintTitle = "Visual Blueprint Diagram",
         partFusionTitle = "How Parts Fuse Into the Target Result",
+        uiThemeSectionTitle = "5 UI Interfaces & Color Studio",
+        uiThemeSectionSubtitle = "Main UI is Ocean Blue by default — switch between all 5 complete app UI interfaces anytime",
+        drawingModeTitle = "Drawing Pictures Mode (All Subjects)",
+        drawingModeSubtitle = "Enable or disable visual diagram/picture generation across Art, English, Math, and Science",
+        drawingModeOnLabel = "Draw: ON",
+        drawingModeOffLabel = "Draw: OFF",
         tabChat = "Chat",
         tabCreate = "Create",
         tabOnlineList = "Online List",
@@ -397,11 +419,13 @@ object AppStrings {
             SubjectCategory.CHEMISTRY to "Chemistry",
             SubjectCategory.BIOLOGY to "Biology",
             SubjectCategory.LITERATURE to "Literature / ភាសាខ្មែរ",
+            SubjectCategory.ENGLISH to "English",
+            SubjectCategory.ART to "Art & Drawing (សិល្បៈ)",
             SubjectCategory.HISTORY_CIVICS to "History & Civics",
             SubjectCategory.COMPUTER_SCIENCE to "Computer Science",
             SubjectCategory.ECONOMICS to "Economics",
             SubjectCategory.HOME_ECONOMICS to "Home Economics",
-            SubjectCategory.FOREIGN_LANGUAGES to "Languages"
+            SubjectCategory.FOREIGN_LANGUAGES to "Other Languages"
         ),
         gradeNames = mapOf(
             GradeLevel.PRIMARY to "Primary",
@@ -410,9 +434,10 @@ object AppStrings {
             GradeLevel.UNIVERSITY to "University"
         ),
         samplePrompts = listOf(
-            SubjectCategory.MATHEMATICS_ALGEBRA to "Solve algebra without diagrams: 2x² - 5x + 2 = 0 and find lim(x→2) (x² - 4)/(x - 2)",
+            SubjectCategory.ART to "Draw a balanced perspective landscape & Cambodian temple silhouette with step-by-step color harmony",
+            SubjectCategory.ENGLISH to "Explain Past Perfect vs Past Simple with a drawn visual timeline & classroom scene diagram",
+            SubjectCategory.MATHEMATICS_ALGEBRA to "Solve algebra: 2x² - 5x + 2 = 0 and find lim(x→2) (x² - 4)/(x - 2)",
             SubjectCategory.MATHEMATICS_GEOMETRY to "Draw and solve geometry: Right triangle ABC with AB = 6cm, AC = 8cm, inscribed circle radius & part fusion",
-            SubjectCategory.HOME_ECONOMICS to "Draw a Home Economics sewing pattern or kitchen floor plan and detail how parts fuse together",
             SubjectCategory.LITERATURE to "Write a structured 100+ line Khmer essay on youth education and civic responsibility"
         )
     )
@@ -450,7 +475,11 @@ object AppStrings {
         tabOnlineList = "Liste en ligne",
         tutorialDontShowAgain = "Ne plus afficher",
         tutorialOk = "OK",
-        subjectNames = englishStrings.subjectNames + (SubjectCategory.HOME_ECONOMICS to "Économie domestique")
+        subjectNames = englishStrings.subjectNames + mapOf(
+            SubjectCategory.HOME_ECONOMICS to "Économie domestique",
+            SubjectCategory.ART to "Arts & Dessin",
+            SubjectCategory.ENGLISH to "Anglais (English)"
+        )
     )
 
     private val vietnameseStrings = englishStrings.copy(
@@ -473,7 +502,11 @@ object AppStrings {
         tabCreate = "Tạo bài",
         tabOnlineList = "Danh sách chung",
         tutorialDontShowAgain = "Không hiển thị lại",
-        subjectNames = englishStrings.subjectNames + (SubjectCategory.HOME_ECONOMICS to "Kinh tế gia đình")
+        subjectNames = englishStrings.subjectNames + mapOf(
+            SubjectCategory.HOME_ECONOMICS to "Kinh tế gia đình",
+            SubjectCategory.ART to "Mỹ thuật & Vẽ",
+            SubjectCategory.ENGLISH to "Tiếng Anh (English)"
+        )
     )
 
     private val japaneseStrings = englishStrings.copy(
@@ -495,7 +528,11 @@ object AppStrings {
         tabCreate = "作成",
         tabOnlineList = "公開リスト",
         tutorialDontShowAgain = "次回から表示しない",
-        subjectNames = englishStrings.subjectNames + (SubjectCategory.HOME_ECONOMICS to "家庭科")
+        subjectNames = englishStrings.subjectNames + mapOf(
+            SubjectCategory.HOME_ECONOMICS to "家庭科",
+            SubjectCategory.ART to "美術・デッサン",
+            SubjectCategory.ENGLISH to "英語 (English)"
+        )
     )
 
     private val koreanStrings = englishStrings.copy(
@@ -517,7 +554,11 @@ object AppStrings {
         tabCreate = "만들기",
         tabOnlineList = "온라인 목록",
         tutorialDontShowAgain = "다시 보지 않기",
-        subjectNames = englishStrings.subjectNames + (SubjectCategory.HOME_ECONOMICS to "가정")
+        subjectNames = englishStrings.subjectNames + mapOf(
+            SubjectCategory.HOME_ECONOMICS to "가정",
+            SubjectCategory.ART to "미술・드로잉",
+            SubjectCategory.ENGLISH to "영어 (English)"
+        )
     )
 
     private val chineseStrings = englishStrings.copy(
@@ -539,7 +580,11 @@ object AppStrings {
         tabCreate = "创建课程",
         tabOnlineList = "在线列表",
         tutorialDontShowAgain = "不再显示",
-        subjectNames = englishStrings.subjectNames + (SubjectCategory.HOME_ECONOMICS to "家政")
+        subjectNames = englishStrings.subjectNames + mapOf(
+            SubjectCategory.HOME_ECONOMICS to "家政",
+            SubjectCategory.ART to "艺术与绘画",
+            SubjectCategory.ENGLISH to "英语 (English)"
+        )
     )
 
     private val spanishStrings = englishStrings.copy(
@@ -561,6 +606,10 @@ object AppStrings {
         tabCreate = "Crear",
         tabOnlineList = "Lista en línea",
         tutorialDontShowAgain = "No volver a mostrar",
-        subjectNames = englishStrings.subjectNames + (SubjectCategory.HOME_ECONOMICS to "Economía doméstica")
+        subjectNames = englishStrings.subjectNames + mapOf(
+            SubjectCategory.HOME_ECONOMICS to "Economía doméstica",
+            SubjectCategory.ART to "Arte y Dibujo",
+            SubjectCategory.ENGLISH to "Inglés (English)"
+        )
     )
 }

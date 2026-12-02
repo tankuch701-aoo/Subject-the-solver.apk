@@ -57,8 +57,7 @@ import coil.compose.AsyncImage
 import com.example.data.ai.GeminiModelCatalog
 import com.example.data.curriculum.SubjectCategory
 import com.example.ui.SolverUiState
-import com.example.ui.theme.AngkorLogoDeep
-import com.example.ui.theme.KbachGoldBright
+import com.example.ui.theme.AppTheme
 import java.io.File
 
 @Composable
@@ -89,9 +88,9 @@ fun CreateLessonTab(
     ) {
         item {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.25.dp, KbachGoldBright.copy(alpha = 0.55f)),
+                border = BorderStroke(1.25.dp, AppTheme.colors.cardBorderTint.copy(alpha = 0.55f)),
                 tonalElevation = 1.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -199,7 +198,7 @@ fun CreateLessonTab(
                                         modifier = Modifier.fillMaxSize()
                                     )
                                     Surface(
-                                        color = AngkorLogoDeep.copy(alpha = 0.85f),
+                                        color = AppTheme.colors.headerContainer.copy(alpha = 0.88f),
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
@@ -208,7 +207,7 @@ fun CreateLessonTab(
                                         Text(
                                             text = "P${index + 1}",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = KbachGoldBright,
+                                            color = AppTheme.colors.headerAccent,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
@@ -288,8 +287,8 @@ fun CreateLessonTab(
                                     onClick = { onModelSelected(mId) },
                                     label = { Text(mId, maxLines = 1) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = AngkorLogoDeep,
-                                        selectedLabelColor = KbachGoldBright
+                                        selectedContainerColor = AppTheme.colors.headerContainer,
+                                        selectedLabelColor = AppTheme.colors.headerAccent
                                     )
                                 )
                             }
@@ -300,8 +299,8 @@ fun CreateLessonTab(
                         onClick = onGenerateCleanPagesWithAi,
                         enabled = !uiState.isGeneratingPost,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AngkorLogoDeep,
-                            contentColor = KbachGoldBright
+                            containerColor = AppTheme.colors.headerContainer,
+                            contentColor = AppTheme.colors.headerAccent
                         ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
@@ -313,7 +312,7 @@ fun CreateLessonTab(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = KbachGoldBright
+                                color = AppTheme.colors.headerAccent
                             )
                             Spacer(modifier = Modifier.size(8.dp))
                             Text(strings.createGeneratingHint, maxLines = 1, overflow = TextOverflow.Ellipsis)

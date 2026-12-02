@@ -13,6 +13,7 @@ import com.example.data.curriculum.GradeLevel
 import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.RegionPolicy
 import com.example.data.curriculum.SubjectCategory
+import com.example.ui.theme.AppUiTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -29,7 +30,9 @@ data class UserPreferences(
     val selectedModelId: String,
     val essayLength: KhmerEssayLength,
     val loggedInUserId: Long?,
-    val hideOnboardingTutorial: Boolean
+    val hideOnboardingTutorial: Boolean,
+    val selectedUiTheme: AppUiTheme,
+    val drawingModeEnabled: Boolean
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -45,6 +48,8 @@ class PreferencesRepository(private val context: Context) {
         val ESSAY_LENGTH = stringPreferencesKey("khmer_essay_length")
         val LOGGED_IN_USER_ID = longPreferencesKey("logged_in_user_id")
         val HIDE_ONBOARDING_TUTORIAL = booleanPreferencesKey("hide_onboarding_tutorial")
+        val UI_THEME_ID = stringPreferencesKey("ui_theme_id")
+        val DRAWING_MODE_ENABLED = booleanPreferencesKey("drawing_mode_enabled")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -68,6 +73,8 @@ class PreferencesRepository(private val context: Context) {
         val essayLength = KhmerEssayLength.fromId(prefs[Keys.ESSAY_LENGTH])
         val loggedInUserId = prefs[Keys.LOGGED_IN_USER_ID]?.takeIf { it > 0L }
         val hideTutorial = prefs[Keys.HIDE_ONBOARDING_TUTORIAL] ?: false
+        val uiTheme = AppUiTheme.fromId(prefs[Keys.UI_THEME_ID])
+        val drawingMode = prefs[Keys.DRAWING_MODE_ENABLED] ?: true
 
         UserPreferences(
             countryCode = safeCountry,
@@ -80,7 +87,9 @@ class PreferencesRepository(private val context: Context) {
             selectedModelId = modelId,
             essayLength = essayLength,
             loggedInUserId = loggedInUserId,
-            hideOnboardingTutorial = hideTutorial
+            hideOnboardingTutorial = hideTutorial,
+            selectedUiTheme = uiTheme,
+            drawingModeEnabled = drawingMode
         )
     }
 
@@ -162,6 +171,18 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setHideOnboardingTutorial(hide: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.HIDE_ONBOARDING_TUTORIAL] = hide
+        }
+    }
+
+    suspend fun updateUiTheme(theme: AppUiTheme) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.UI_THEME_ID] = theme.id
+        }
+    }
+
+    suspend fun updateDrawingModeEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.DRAWING_MODE_ENABLED] = enabled
         }
     }
 }

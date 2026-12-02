@@ -39,12 +39,14 @@ import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
@@ -102,14 +104,16 @@ import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.LocalizedUiStrings
 import com.example.data.local.AppSecurityGuard
 import com.example.data.local.LessonMemoryEntity
-import com.example.ui.theme.AngkorLogoDeep
-import com.example.ui.theme.KbachGoldBright
+import com.example.ui.theme.AppTheme
+import com.example.ui.theme.AppUiTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     strings: LocalizedUiStrings,
     languageCode: String,
+    selectedUiTheme: AppUiTheme,
+    drawingModeEnabled: Boolean,
     selectedModelId: String,
     availableLiveModels: List<DiscoveredGeminiModel>,
     isLoadingLiveModels: Boolean,
@@ -126,12 +130,14 @@ fun SettingsScreen(
     isImportingMemory: Boolean,
     memoryStatusMessage: String?,
     memoryErrorMessage: String?,
+    onSelectUiTheme: (AppUiTheme) -> Unit,
+    onToggleDrawingMode: (Boolean) -> Unit,
     onSelectModel: (String) -> Unit,
     onRefreshLiveModels: () -> Unit,
     onSelectEssayLength: (KhmerEssayLength) -> Unit,
     onToggleAutoSolve: (Boolean) -> Unit,
     onSaveApiKey: (String) -> Unit,
-    onClearApiKey: ( ) -> Unit,
+    onClearApiKey: () -> Unit,
     onVerifyCurrentKey: (String) -> Unit,
     onCheckAndGetKeyLink: () -> Unit,
     onImportLessonFileClick: () -> Unit,
@@ -177,9 +183,9 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AngkorLogoDeep,
+                    containerColor = AppTheme.colors.headerContainer,
                     titleContentColor = Color.White,
-                    navigationIconContentColor = KbachGoldBright
+                    navigationIconContentColor = AppTheme.colors.headerAccent
                 ),
                 navigationIcon = {
                     IconButton(
@@ -217,7 +223,7 @@ fun SettingsScreen(
                             Text(
                                 text = "${strings.appTitle} • v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = KbachGoldBright
+                                color = AppTheme.colors.headerAccent
                             )
                         }
                     }
@@ -241,11 +247,11 @@ fun SettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                // Heritage Logo Identity Card
+                // Active UI Theme Identity Card
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = AngkorLogoDeep,
-                    border = BorderStroke(1.5.dp, KbachGoldBright.copy(alpha = 0.75f)),
+                    shape = RoundedCornerShape(22.dp),
+                    color = AppTheme.colors.headerContainer,
+                    border = BorderStroke(1.5.dp, AppTheme.colors.headerAccent.copy(alpha = 0.78f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(
@@ -254,9 +260,9 @@ fun SettingsScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        AngkorLogoDeep,
-                                        Color(0xFF561023),
-                                        AngkorLogoDeep
+                                        AppTheme.colors.headerContainer,
+                                        AppTheme.colors.headerGradientMid,
+                                        AppTheme.colors.headerContainer
                                     )
                                 )
                             )
@@ -281,17 +287,144 @@ fun SettingsScreen(
                                 Text(
                                     text = strings.appTitle,
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = KbachGoldBright
+                                    color = AppTheme.colors.headerAccent
                                 )
                                 Text(
-                                    text = if (isKhmer) {
-                                        "រចនាបថខ្មែរបុរាណ • កំណែទម្រង់ v${BuildConfig.VERSION_NAME}"
-                                    } else {
-                                        "Khmer Heritage Edition • v${BuildConfig.VERSION_NAME}"
-                                    },
+                                    text = "${if (isKhmer) selectedUiTheme.titleKm else selectedUiTheme.titleEn} • v${BuildConfig.VERSION_NAME}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.9f)
+                                    color = Color.White.copy(alpha = 0.92f)
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // SECTION 0: 5 WHOLE-APP UI INTERFACES & COLOR STUDIO
+                SettingsSectionCard(
+                    title = strings.uiThemeSectionTitle,
+                    subtitle = strings.uiThemeSectionSubtitle,
+                    icon = Icons.Rounded.Palette
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppUiTheme.entries.forEachIndexed { idx, themeOption ->
+                            val isThemeSelected = themeOption == selectedUiTheme
+                            val swatchHeader = Color(themeOption.previewHeaderHex)
+                            val swatchAccent = Color(themeOption.previewAccentHex)
+                            val swatchSurface = Color(themeOption.previewSurfaceHex)
+
+                            Surface(
+                                onClick = { onSelectUiTheme(themeOption) },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (isThemeSelected) swatchHeader else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    width = if (isThemeSelected) 2.dp else 1.25.dp,
+                                    color = if (isThemeSelected) swatchAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                ),
+                                tonalElevation = if (isThemeSelected) 4.dp else 1.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("ui_theme_option_${idx + 1}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    // Mini UI Interface Preview Tile
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = swatchSurface,
+                                        border = BorderStroke(1.25.dp, swatchAccent.copy(alpha = 0.8f)),
+                                        modifier = Modifier.size(width = 52.dp, height = 46.dp)
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxSize()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(16.dp)
+                                                    .background(swatchHeader)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.CenterEnd)
+                                                        .padding(end = 5.dp)
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(swatchAccent)
+                                                )
+                                            }
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(5.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(0.75f)
+                                                        .height(5.dp)
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .background(swatchHeader.copy(alpha = 0.65f))
+                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(0.5f)
+                                                        .height(5.dp)
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .background(swatchAccent)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isKhmer) themeOption.titleKm else themeOption.titleEn,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isThemeSelected) swatchAccent else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            Surface(
+                                                color = if (isThemeSelected) swatchAccent.copy(alpha = 0.22f)
+                                                else swatchHeader.copy(alpha = 0.1f),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (isKhmer) themeOption.styleTagKm else themeOption.styleTagEn,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = if (isThemeSelected) swatchAccent else swatchHeader,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = if (isKhmer) themeOption.descriptionKm else themeOption.descriptionEn,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isThemeSelected) Color.White.copy(alpha = 0.9f)
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    if (isThemeSelected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = swatchAccent
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -313,10 +446,10 @@ fun SettingsScreen(
                             Surface(
                                 onClick = { onSelectModel(model.id) },
                                 shape = RoundedCornerShape(16.dp),
-                                color = if (isSelected) AngkorLogoDeep else MaterialTheme.colorScheme.surface,
+                                color = if (isSelected) AppTheme.colors.headerContainer else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
                                     width = if (isSelected) 2.dp else 1.25.dp,
-                                    color = if (isSelected) KbachGoldBright
+                                    color = if (isSelected) AppTheme.colors.headerAccent
                                     else accentColor.copy(alpha = 0.45f)
                                 ),
                                 tonalElevation = if (isSelected) 4.dp else 1.dp,
@@ -336,7 +469,7 @@ fun SettingsScreen(
                                             .size(40.dp)
                                             .clip(CircleShape)
                                             .background(
-                                                if (isSelected) KbachGoldBright
+                                                if (isSelected) AppTheme.colors.headerAccent
                                                 else accentColor.copy(alpha = 0.16f)
                                             ),
                                         contentAlignment = Alignment.Center
@@ -344,7 +477,7 @@ fun SettingsScreen(
                                         Text(
                                             text = "${index + 1}",
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = if (isSelected) AngkorLogoDeep else accentColor
+                                            color = if (isSelected) AppTheme.colors.headerContainer else accentColor
                                         )
                                     }
 
@@ -359,21 +492,21 @@ fun SettingsScreen(
                                             Text(
                                                 text = if (isKhmer) model.khmerName else model.displayName,
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = if (isSelected) KbachGoldBright
+                                                color = if (isSelected) AppTheme.colors.headerAccent
                                                 else MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f, fill = false)
                                             )
                                             Surface(
-                                                color = if (isSelected) KbachGoldBright.copy(alpha = 0.2f)
+                                                color = if (isSelected) AppTheme.colors.headerAccent.copy(alpha = 0.2f)
                                                 else accentColor.copy(alpha = 0.14f),
                                                 shape = RoundedCornerShape(8.dp)
                                             ) {
                                                 Text(
                                                     text = if (isKhmer) model.khmerBadge else model.badge,
                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = if (isSelected) KbachGoldBright else accentColor,
+                                                    color = if (isSelected) AppTheme.colors.headerAccent else accentColor,
                                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                                     maxLines = 1
                                                 )
@@ -382,7 +515,7 @@ fun SettingsScreen(
                                         Text(
                                             text = if (isKhmer) model.qualityLabelKm else model.qualityLabelEn,
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = if (isSelected) Color(0xFFFFE082) else accentColor
+                                            color = if (isSelected) AppTheme.colors.headerAccent.copy(alpha = 0.92f) else accentColor
                                         )
                                         Text(
                                             text = if (isKhmer) model.descriptionKm else model.descriptionEn,
@@ -396,7 +529,7 @@ fun SettingsScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.CheckCircle,
                                             contentDescription = null,
-                                            tint = KbachGoldBright
+                                            tint = AppTheme.colors.headerAccent
                                         )
                                     }
                                 }
@@ -407,7 +540,7 @@ fun SettingsScreen(
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                            border = BorderStroke(1.dp, KbachGoldBright.copy(alpha = 0.4f)),
+                            border = BorderStroke(1.dp, AppTheme.colors.cardBorderTint.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -487,8 +620,8 @@ fun SettingsScreen(
                                                     )
                                                 },
                                                 colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = AngkorLogoDeep,
-                                                    selectedLabelColor = KbachGoldBright
+                                                    selectedContainerColor = AppTheme.colors.headerContainer,
+                                                    selectedLabelColor = AppTheme.colors.headerAccent
                                                 ),
                                                 modifier = Modifier.testTag("live_model_chip_${liveModel.id}")
                                             )
@@ -919,6 +1052,52 @@ fun SettingsScreen(
                                     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = if (drawingModeEnabled) {
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (drawingModeEnabled) MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
+                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Brush,
+                                contentDescription = null,
+                                tint = if (drawingModeEnabled) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.drawingModeTitle,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                                Text(
+                                    text = strings.drawingModeSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = drawingModeEnabled,
+                                onCheckedChange = onToggleDrawingMode,
+                                modifier = Modifier.testTag("drawing_mode_switch")
                             )
                         }
                     }

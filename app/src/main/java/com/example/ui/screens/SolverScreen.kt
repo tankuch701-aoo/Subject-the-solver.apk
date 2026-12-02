@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.Architecture
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
@@ -51,6 +54,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.School
@@ -121,8 +125,8 @@ import com.example.ui.components.SlashCommandPluginMenu
 import com.example.ui.components.ThailandBlockedNoticeCard
 import com.example.ui.components.TutorialPopupDialog
 import com.example.ui.components.UserMessageBubble
-import com.example.ui.theme.AngkorLogoDeep
-import com.example.ui.theme.KbachGoldBright
+import com.example.ui.theme.AppTheme
+import com.example.ui.theme.AppUiTheme
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -148,6 +152,8 @@ fun SolverScreen(
     onLanguageSelected: (String) -> Unit,
     onGradeSelected: (com.example.data.curriculum.GradeLevel) -> Unit,
     onToggleAutoSolve: (Boolean) -> Unit,
+    onUiThemeSelected: (AppUiTheme) -> Unit,
+    onToggleDrawingMode: (Boolean) -> Unit,
     onClearAttachment: () -> Unit,
     onTakePhotoClick: () -> Unit,
     onChoosePhotoClick: () -> Unit,
@@ -248,7 +254,7 @@ fun SolverScreen(
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = AngkorLogoDeep,
+                        containerColor = AppTheme.colors.headerContainer,
                         titleContentColor = Color.White,
                         actionIconContentColor = Color.White
                     ),
@@ -257,7 +263,7 @@ fun SolverScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .clickable { showAccountDialog = true }
                                 .padding(vertical = 2.dp, horizontal = 2.dp)
                                 .testTag("topbar_logo_account_button")
@@ -268,8 +274,8 @@ fun SolverScreen(
                                     contentDescription = strings.authAccountDialogTitle,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(9.dp))
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(11.dp))
                                 )
                                 uiState.currentUser?.let { user ->
                                     Box(
@@ -300,7 +306,7 @@ fun SolverScreen(
                                 Text(
                                     text = "$accountLabel$countryLabel • $modelShort",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = KbachGoldBright,
+                                    color = AppTheme.colors.headerAccent,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -320,7 +326,7 @@ fun SolverScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Public,
                                 contentDescription = strings.countryAndLanguageTitle,
-                                tint = KbachGoldBright
+                                tint = AppTheme.colors.headerAccent
                             )
                         }
                         IconButton(
@@ -359,7 +365,7 @@ fun SolverScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
                                 contentDescription = strings.settingsTitle,
-                                tint = KbachGoldBright
+                                tint = AppTheme.colors.headerAccent
                             )
                         }
                         if (messages.isNotEmpty()) {
@@ -452,12 +458,15 @@ fun SolverScreen(
                                 if (messages.isEmpty() && !uiState.isGenerating) {
                                     WelcomeCurriculumDashboard(
                                         uiState = uiState,
+                                        isKhmer = isKhmerContext,
                                         memoryCount = lessonMemories.size,
                                         onOpenCurriculumSheet = {
                                             countrySheetInitialTab = 2
                                             showCountrySheet = true
                                         },
-                                        onOpenSettingsMemory = { showSettingsPage = true },
+                                        onOpenSettingsPage = { showSettingsPage = true },
+                                        onSelectSubject = onSubjectSelected,
+                                        onToggleDrawingMode = onToggleDrawingMode,
                                         onSamplePromptClick = { subject, prompt ->
                                             onSubjectSelected(subject)
                                             onQuickPromptClick(prompt)
@@ -543,7 +552,7 @@ fun SolverScreen(
                                 )
                             }
 
-                            // Bottom Chat Input Box with In-Box Searchable Subject Dropdown + Persistent Selection
+                            // Bottom Chat Input Box with Subject Dropdown, Model Switcher & 1-Tap Drawing Mode
                             ChatInputBar(
                                 uiState = uiState,
                                 isKhmer = isKhmerContext,
@@ -552,6 +561,7 @@ fun SolverScreen(
                                 onModelSelected = onModelSelected,
                                 onRefreshLiveModels = onRefreshLiveModels,
                                 onEssayLengthSelected = onEssayLengthSelected,
+                                onToggleDrawingMode = onToggleDrawingMode,
                                 onInputChanged = { newText ->
                                     dismissedSlashForText = null
                                     onInputChanged(newText)
@@ -652,6 +662,8 @@ fun SolverScreen(
             SettingsScreen(
                 strings = strings,
                 languageCode = uiState.languageCode,
+                selectedUiTheme = uiState.selectedUiTheme,
+                drawingModeEnabled = uiState.drawingModeEnabled,
                 selectedModelId = uiState.selectedModelId,
                 availableLiveModels = uiState.availableLiveModels,
                 isLoadingLiveModels = uiState.isLoadingLiveModels,
@@ -668,6 +680,8 @@ fun SolverScreen(
                 isImportingMemory = uiState.isImportingMemory,
                 memoryStatusMessage = uiState.memoryStatusMessage,
                 memoryErrorMessage = uiState.memoryErrorMessage,
+                onSelectUiTheme = onUiThemeSelected,
+                onToggleDrawingMode = onToggleDrawingMode,
                 onSelectModel = onModelSelected,
                 onRefreshLiveModels = onRefreshLiveModels,
                 onSelectEssayLength = onEssayLengthSelected,
@@ -784,62 +798,75 @@ private fun MainContentsTabRow(
     strings: com.example.data.curriculum.LocalizedUiStrings,
     onSelectTab: (MainContentTab) -> Unit
 ) {
-    Surface(
-        color = AngkorLogoDeep,
-        shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val tabs = listOf(
-                Triple(MainContentTab.CHAT, strings.tabChat, Icons.Rounded.Forum),
-                Triple(MainContentTab.CREATE, strings.tabCreate, Icons.Rounded.PostAdd),
-                Triple(
-                    MainContentTab.ONLINE_LIST,
-                    if (publicCount > 0) "${strings.tabOnlineList} ($publicCount)" else strings.tabOnlineList,
-                    Icons.Rounded.Public
+    val headerBg = AppTheme.colors.headerContainer
+    val headerMid = AppTheme.colors.headerGradientMid
+    val accent = AppTheme.colors.headerAccent
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(headerBg, headerMid)
                 )
             )
-            tabs.forEach { (tab, label, icon) ->
-                val isSelected = tab == activeTab
-                Surface(
-                    onClick = { onSelectTab(tab) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isSelected) KbachGoldBright else Color.White.copy(alpha = 0.1f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) KbachGoldBright else KbachGoldBright.copy(alpha = 0.25f)
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .testTag("main_tab_${tab.name.lowercase()}")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Color.White.copy(alpha = 0.09f),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val tabs = listOf(
+                    Triple(MainContentTab.CHAT, strings.tabChat, Icons.Rounded.Forum),
+                    Triple(MainContentTab.CREATE, strings.tabCreate, Icons.Rounded.PostAdd),
+                    Triple(
+                        MainContentTab.ONLINE_LIST,
+                        if (publicCount > 0) "${strings.tabOnlineList} ($publicCount)" else strings.tabOnlineList,
+                        Icons.Rounded.Public
+                    )
+                )
+                tabs.forEach { (tab, label, icon) ->
+                    val isSelected = tab == activeTab
+                    Surface(
+                        onClick = { onSelectTab(tab) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) accent else Color.Transparent,
+                        shadowElevation = if (isSelected) 3.dp else 0.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .testTag("main_tab_${tab.name.lowercase()}")
                     ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = label,
-                            tint = if (isSelected) AngkorLogoDeep else Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.size(5.dp))
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
-                            ),
-                            color = if (isSelected) AngkorLogoDeep else Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = if (isSelected) headerBg else Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.size(5.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                ),
+                                color = if (isSelected) headerBg else Color.White.copy(alpha = 0.92f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -850,24 +877,29 @@ private fun MainContentsTabRow(
 @Composable
 private fun WelcomeCurriculumDashboard(
     uiState: SolverUiState,
+    isKhmer: Boolean,
     memoryCount: Int,
     onOpenCurriculumSheet: () -> Unit,
-    onOpenSettingsMemory: () -> Unit,
+    onOpenSettingsPage: () -> Unit,
+    onSelectSubject: (SubjectCategory) -> Unit,
+    onToggleDrawingMode: (Boolean) -> Unit,
     onSamplePromptClick: (SubjectCategory, String) -> Unit
 ) {
     val strings = uiState.strings
     val country = uiState.country
+    val activeModel = GeminiModelCatalog.findById(uiState.selectedModelId)
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        // Redesigned Hero Studio Banner
         item {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.5.dp, KbachGoldBright.copy(alpha = 0.65f)),
-                tonalElevation = 2.dp,
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.5.dp, AppTheme.colors.cardBorderTint.copy(alpha = 0.65f)),
+                tonalElevation = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -877,21 +909,89 @@ private fun WelcomeCurriculumDashboard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(172.dp)
+                            .height(186.dp)
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(172.dp)
+                            .height(186.dp)
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.Transparent,
-                                        Color(0xDD24050D)
+                                        AppTheme.colors.headerContainer.copy(alpha = 0.35f),
+                                        AppTheme.colors.heroOverlayBottom
                                     )
                                 )
                             )
                     )
+
+                    // Top Status Strip inside Hero
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = onOpenSettingsPage,
+                            shape = RoundedCornerShape(10.dp),
+                            color = AppTheme.colors.headerContainer.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, AppTheme.colors.headerAccent.copy(alpha = 0.7f)),
+                            modifier = Modifier.testTag("hero_theme_switcher_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Palette,
+                                    contentDescription = null,
+                                    tint = AppTheme.colors.headerAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (isKhmer) uiState.selectedUiTheme.styleTagKm else uiState.selectedUiTheme.styleTagEn,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { onToggleDrawingMode(!uiState.drawingModeEnabled) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (uiState.drawingModeEnabled) {
+                                AppTheme.colors.headerAccent
+                            } else {
+                                Color.Black.copy(alpha = 0.55f)
+                            },
+                            modifier = Modifier.testTag("hero_drawing_mode_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Brush,
+                                    contentDescription = null,
+                                    tint = if (uiState.drawingModeEnabled) AppTheme.colors.headerContainer else Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (uiState.drawingModeEnabled) strings.drawingModeOnLabel else strings.drawingModeOffLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (uiState.drawingModeEnabled) AppTheme.colors.headerContainer else Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -903,13 +1003,104 @@ private fun WelcomeCurriculumDashboard(
                         Text(
                             text = "${country.flagEmoji} ${uiState.customCountryName ?: country.nameNative} • $langLabel",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = KbachGoldBright
+                            color = AppTheme.colors.headerAccent
                         )
                         Text(
-                            text = "${country.authorityName} • ${country.examSystem}",
+                            text = "${country.authorityName} • ${if (isKhmer) activeModel.khmerName else activeModel.displayName}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.92f)
+                            color = Color.White.copy(alpha = 0.94f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+            }
+        }
+
+        // 1-Tap Subject Studio (Highlighting សិល្បៈ, English, Math, Khmer, Physics, Chemistry...)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (isKhmer) "ជ្រើសរើសមុខវិជ្ជា និងស្ទូឌីយោគូររូបភាព" else "Subject Studio & Drawing Workspace",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                val featuredSubjects = remember(uiState.sortedSubjects) {
+                    val priorityOrder = listOf(
+                        SubjectCategory.ART,
+                        SubjectCategory.ENGLISH,
+                        SubjectCategory.MATHEMATICS_ALGEBRA,
+                        SubjectCategory.MATHEMATICS_GEOMETRY,
+                        SubjectCategory.LITERATURE,
+                        SubjectCategory.PHYSICS,
+                        SubjectCategory.CHEMISTRY,
+                        SubjectCategory.HOME_ECONOMICS,
+                        SubjectCategory.BIOLOGY
+                    )
+                    priorityOrder.filter { it in uiState.sortedSubjects }
+                }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(featuredSubjects, key = { it.id }) { subject ->
+                        val isSelected = subject == uiState.selectedSubject
+                        val isNewBadge = subject == SubjectCategory.ART || subject == SubjectCategory.ENGLISH
+                        Surface(
+                            onClick = { onSelectSubject(subject) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (isSelected) 1.75.dp else 1.dp,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                            ),
+                            tonalElevation = if (isSelected) 3.dp else 1.dp,
+                            modifier = Modifier
+                                .widthIn(min = 128.dp, max = 180.dp)
+                                .testTag("studio_subject_card_${subject.id}")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (subject == SubjectCategory.ART || uiState.drawingModeEnabled) {
+                                            Icons.Rounded.Brush
+                                        } else {
+                                            Icons.Rounded.School
+                                        },
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    if (isNewBadge) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = MaterialTheme.colorScheme.secondaryContainer
+                                        ) {
+                                            Text(
+                                                text = if (isKhmer) "ថ្មី" else "NEW",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = strings.subjectNames[subject] ?: subject.name,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -918,7 +1109,7 @@ private fun WelcomeCurriculumDashboard(
         // Quick Lesson Memory card shortcut
         item {
             Surface(
-                onClick = onOpenSettingsMemory,
+                onClick = onOpenSettingsPage,
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
@@ -1084,6 +1275,7 @@ private fun ChatInputBar(
     onModelSelected: (String) -> Unit,
     onRefreshLiveModels: () -> Unit,
     onEssayLengthSelected: (KhmerEssayLength) -> Unit,
+    onToggleDrawingMode: (Boolean) -> Unit,
     onInputChanged: (String) -> Unit,
     onSlashButtonClick: () -> Unit,
     onPlusClick: () -> Unit,
@@ -1226,9 +1418,11 @@ private fun ChatInputBar(
                 }
             }
 
-            // IN-BOX SUBJECT DROPDOWN + SEARCH BAR (loads persistently inside the chat box, NOT inside typed text, and NEVER resets on Send)
+            // IN-BOX SUBJECT DROPDOWN + MODEL SWITCHER + 1-TAP DRAWING MODE TOGGLE (scrolls cleanly on narrow screens)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1405,8 +1599,8 @@ private fun ChatInputBar(
                             isModelDropdownOpen = true
                         },
                         shape = RoundedCornerShape(12.dp),
-                        color = AngkorLogoDeep,
-                        border = BorderStroke(1.dp, KbachGoldBright.copy(alpha = 0.7f)),
+                        color = AppTheme.colors.headerContainer,
+                        border = BorderStroke(1.dp, AppTheme.colors.headerAccent.copy(alpha = 0.72f)),
                         modifier = Modifier.testTag("chat_box_model_dropdown")
                     ) {
                         Row(
@@ -1417,14 +1611,14 @@ private fun ChatInputBar(
                             Text(
                                 text = activeModel.id,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = KbachGoldBright,
+                                color = AppTheme.colors.headerAccent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Icon(
                                 imageVector = Icons.Rounded.ExpandMore,
                                 contentDescription = "Select AI Model",
-                                tint = KbachGoldBright,
+                                tint = AppTheme.colors.headerAccent,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -1461,7 +1655,7 @@ private fun ChatInputBar(
                                         isModelDropdownOpen = false
                                     },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (isSel) AngkorLogoDeep else Color.Transparent,
+                                    color = if (isSel) AppTheme.colors.headerContainer else Color.Transparent,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -1473,7 +1667,7 @@ private fun ChatInputBar(
                                             Text(
                                                 text = if (isKhmer) opt.khmerName else opt.displayName,
                                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = if (isSel) KbachGoldBright else MaterialTheme.colorScheme.onSurface
+                                                color = if (isSel) AppTheme.colors.headerAccent else MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
                                                 text = opt.apiModelId,
@@ -1485,7 +1679,7 @@ private fun ChatInputBar(
                                             Icon(
                                                 imageVector = Icons.Rounded.Check,
                                                 contentDescription = null,
-                                                tint = KbachGoldBright,
+                                                tint = AppTheme.colors.headerAccent,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -1496,7 +1690,45 @@ private fun ChatInputBar(
                     }
                 }
 
-                // Context indicator pill inside chat box for special subject modes
+                // Universal 1-Tap Drawing Pictures Mode Toggle Pill (Works for ALL Subjects)
+                Surface(
+                    onClick = { onToggleDrawingMode(!uiState.drawingModeEnabled) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (uiState.drawingModeEnabled) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (uiState.drawingModeEnabled) MaterialTheme.colorScheme.tertiary
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier.testTag("chat_box_drawing_mode_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.drawingModeEnabled) Icons.Rounded.Brush else Icons.Rounded.Architecture,
+                            contentDescription = strings.drawingModeTitle,
+                            tint = if (uiState.drawingModeEnabled) MaterialTheme.colorScheme.onTertiaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (uiState.drawingModeEnabled) strings.drawingModeOnLabel else strings.drawingModeOffLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (uiState.drawingModeEnabled) MaterialTheme.colorScheme.onTertiaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                // Context indicator pill inside chat box for Khmer Essay length
                 if (uiState.selectedSubject == SubjectCategory.LITERATURE) {
                     val nextLength = when (uiState.essayLength) {
                         KhmerEssayLength.STANDARD -> KhmerEssayLength.LINES_100
@@ -1518,45 +1750,6 @@ private fun ChatInputBar(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
                         )
-                    }
-                } else if (uiState.selectedSubject == SubjectCategory.MATHEMATICS_ALGEBRA) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
-                    ) {
-                        Text(
-                            text = if (isKhmer) "ពិជគណិត • គ្មានរូប" else "Algebra • Steps",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                        )
-                    }
-                } else if (uiState.selectedSubject == SubjectCategory.MATHEMATICS_GEOMETRY ||
-                    uiState.selectedSubject == SubjectCategory.HOME_ECONOMICS
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.75f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Architecture,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = if (isKhmer) "គូររូប & ផ្គុំ" else "Visual & Fusion",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                maxLines = 1
-                            )
-                        }
                     }
                 }
             }

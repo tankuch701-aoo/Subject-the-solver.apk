@@ -58,8 +58,7 @@ import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.curriculum.LocalizedUiStrings
 import com.example.data.local.ChatSessionEntity
 import com.example.data.local.LessonMemoryEntity
-import com.example.ui.theme.AngkorLogoDeep
-import com.example.ui.theme.KbachGoldBright
+import com.example.ui.theme.AppTheme
 import java.text.DateFormat
 import java.util.Date
 
@@ -92,9 +91,9 @@ fun HistoryAndMemoryPanel(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AngkorLogoDeep,
+                    containerColor = AppTheme.colors.headerContainer,
                     titleContentColor = Color.White,
-                    navigationIconContentColor = KbachGoldBright
+                    navigationIconContentColor = AppTheme.colors.headerAccent
                 ),
                 navigationIcon = {
                     IconButton(

@@ -43,7 +43,9 @@ object CurriculumCatalog {
                 SubjectPriority(SubjectCategory.FOREIGN_LANGUAGES, "ភាសាបរទេស", 8, "៥០ ពិន្ទុ • អង់គ្លេស / បារាំង", listOf("ការអានយល់ន័យ", "វេយ្យាករណ៍ និងសំណេរ")),
                 SubjectPriority(SubjectCategory.COMPUTER_SCIENCE, "ព័ត៌មានវិទ្យា", 9, "បច្ចេកវិទ្យា និងអាល់ហ្គោរីត", listOf("អាល់ហ្គោរីត", "មូលដ្ឋានសរសេរកម្មវិធី", "ទិន្នន័យ")),
                 SubjectPriority(SubjectCategory.ECONOMICS, "សេដ្ឋកិច្ច និងផែនដីវិទ្យា", 10, "វិទ្យាសាស្ត្រសង្គម និងផែនដី", listOf("មីក្រូសេដ្ឋកិច្ច", "គណនេយ្យមូលដ្ឋាន", "ផែនដី និងបរិស្ថាន")),
-                SubjectPriority(SubjectCategory.HOME_ECONOMICS, "គេហវិទ្យា", 11, "ជំនាញជីវិត • រចនា កាត់ដេរ និងអាហារូបត្ថម្ភ", listOf("គូរ និងផ្គុំប្លង់រូបភាព", "រចនា-កាត់ដេរសម្លៀកបំពាក់", "ការរៀបចំអាហារ និងគេហដ្ឋាន"))
+                SubjectPriority(SubjectCategory.HOME_ECONOMICS, "គេហវិទ្យា", 11, "ជំនាញជីវិត • រចនា កាត់ដេរ និងអាហារូបត្ថម្ភ", listOf("គូរ និងផ្គុំប្លង់រូបភាព", "រចនា-កាត់ដេរសម្លៀកបំពាក់", "ការរៀបចំអាហារ និងគេហដ្ឋាន")),
+                SubjectPriority(SubjectCategory.ENGLISH, "ភាសាអង់គ្លេស (English)", 12, "ជំនាញសកល • អាន សរសេរ វេយ្យាករណ៍ និងគូររូបពន្យល់", listOf("English Grammar & Tenses", "Reading Comprehension", "Essay & Visual Scene Drawing")),
+                SubjectPriority(SubjectCategory.ART, "សិល្បៈ (គំនូរ និងច្នៃប្រឌិត)", 13, "គូររូបភាព • ក្បាច់ខ្មែរ សមាមាត្រ និងពណ៌", listOf("គូររូបភាព និងទស្សនវិស័យ", "ក្បាច់រចនាខ្មែរ", "ការលាយពណ៌ និងផ្គុំប្លង់រូប"))
             )
         ),
         CountryCurriculum(

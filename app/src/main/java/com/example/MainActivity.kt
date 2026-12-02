@@ -29,9 +29,8 @@ import com.example.ui.SolverViewModel
 import com.example.ui.components.TutorialPopupDialog
 import com.example.ui.screens.AuthGateScreen
 import com.example.ui.screens.SolverScreen
-import com.example.ui.theme.AngkorLogoDeep
+import com.example.ui.theme.AppTheme
 import com.example.ui.theme.HomeworkSolverTheme
-import com.example.ui.theme.KbachGoldBright
 import java.io.File
 
 private enum class CameraCaptureTarget {
@@ -172,16 +171,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            HomeworkSolverTheme {
+            HomeworkSolverTheme(selectedTheme = uiState.selectedUiTheme) {
                 when {
                     !uiState.isAuthLoaded -> {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(AngkorLogoDeep),
+                                .background(AppTheme.colors.headerContainer),
                             contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator(color = KbachGoldBright)
+                            CircularProgressIndicator(color = AppTheme.colors.headerAccent)
                         }
                     }
 
@@ -237,6 +236,8 @@ class MainActivity : ComponentActivity() {
                             onLanguageSelected = viewModel::selectLanguage,
                             onGradeSelected = viewModel::selectGradeLevel,
                             onToggleAutoSolve = viewModel::setAutoSolveOnAttach,
+                            onUiThemeSelected = viewModel::selectUiTheme,
+                            onToggleDrawingMode = viewModel::setDrawingModeEnabled,
                             onClearAttachment = viewModel::clearPendingAttachment,
                             onTakePhotoClick = { launchCameraFor(CameraCaptureTarget.CHAT) },
                             onChoosePhotoClick = {

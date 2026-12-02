@@ -14,6 +14,7 @@ import com.example.data.local.CreatedLessonPostEntity
 import com.example.data.local.LessonMemoryEntity
 import com.example.data.local.LessonMemoryImporter
 import com.example.data.local.PasswordHasher
+import com.example.ui.theme.AppUiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -70,6 +71,8 @@ class CurriculumAndPolicyTest {
         assertEquals(SubjectCategory.LITERATURE, sorted[3])
         assertEquals(SubjectCategory.PHYSICS, sorted[4])
         assertTrue(sorted.contains(SubjectCategory.HOME_ECONOMICS))
+        assertTrue(sorted.contains(SubjectCategory.ENGLISH))
+        assertTrue(sorted.contains(SubjectCategory.ART))
         assertEquals(SubjectCategory.MATHEMATICS_ALGEBRA, SubjectCategory.fromId("math"))
 
         val khLit = kh.prioritizedSubjects.first { it.subject == SubjectCategory.LITERATURE }
@@ -77,6 +80,9 @@ class CurriculumAndPolicyTest {
 
         val khHomeEcon = kh.prioritizedSubjects.first { it.subject == SubjectCategory.HOME_ECONOMICS }
         assertEquals("គេហវិទ្យា", khHomeEcon.localSubjectTitle)
+
+        val khArt = kh.prioritizedSubjects.first { it.subject == SubjectCategory.ART }
+        assertTrue(khArt.localSubjectTitle.contains("សិល្បៈ"))
     }
 
     @Test
@@ -88,7 +94,23 @@ class CurriculumAndPolicyTest {
         assertEquals("ភាសាខ្មែរ", kmStrings.subjectNames[SubjectCategory.LITERATURE])
         assertEquals("គេហវិទ្យា", kmStrings.subjectNames[SubjectCategory.HOME_ECONOMICS])
         assertEquals("Home Economics", enStrings.subjectNames[SubjectCategory.HOME_ECONOMICS])
+        assertEquals("សិល្បៈ (គូររូប)", kmStrings.subjectNames[SubjectCategory.ART])
+        assertEquals("Art & Drawing (សិល្បៈ)", enStrings.subjectNames[SubjectCategory.ART])
+        assertEquals("ភាសាអង់គ្លេស (English)", kmStrings.subjectNames[SubjectCategory.ENGLISH])
+        assertEquals("English", enStrings.subjectNames[SubjectCategory.ENGLISH])
+        assertTrue(kmStrings.drawingModeOnLabel.isNotBlank())
+        assertTrue(enStrings.uiThemeSectionTitle.isNotBlank())
         assertTrue(AppStrings.forLanguage("fr").takePhoto.contains("photo", ignoreCase = true))
+    }
+
+    @Test
+    fun uiThemesProvideFivePalettesWithOceanBlueAsMainDefault() {
+        assertEquals(5, AppUiTheme.entries.size)
+        assertEquals(5, AppUiTheme.entries.map { it.id }.toSet().size)
+        assertEquals(AppUiTheme.OCEAN_BLUE, AppUiTheme.default)
+        assertEquals(AppUiTheme.OCEAN_BLUE, AppUiTheme.fromId(null))
+        assertEquals(AppUiTheme.OCEAN_BLUE, AppUiTheme.fromId("unknown"))
+        assertEquals(AppUiTheme.EMERALD_JADE, AppUiTheme.fromId("emerald_jade"))
     }
 
     @Test

@@ -51,9 +51,12 @@ fun VisualBlueprintCard(
 
     fun resolveNamedColor(name: String): Color = when (name.lowercase()) {
         "gold", "amber", "yellow" -> secondary
-        "teal", "green", "cyan" -> tertiary
-        "indigo", "blue" -> Color(0xFF1D4ED8)
+        "teal", "cyan" -> tertiary
+        "emerald", "green" -> Color(0xFF059669)
+        "indigo", "blue", "navy" -> Color(0xFF1D4ED8)
+        "purple", "violet" -> Color(0xFF7C3AED)
         "coral", "red", "orange" -> Color(0xFFDC2626)
+        "maroon" -> Color(0xFF7F1D1D)
         else -> primary
     }
 

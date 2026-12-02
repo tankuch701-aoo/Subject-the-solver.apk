@@ -51,8 +51,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.curriculum.LocalizedUiStrings
-import com.example.ui.theme.AngkorLogoDeep
-import com.example.ui.theme.KbachGoldBright
+import com.example.ui.theme.AppTheme
 
 @Composable
 fun TutorialPopupDialog(
@@ -72,7 +71,7 @@ fun TutorialPopupDialog(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.5.dp, KbachGoldBright.copy(alpha = 0.75f)),
+            border = BorderStroke(1.5.dp, AppTheme.colors.headerAccent.copy(alpha = 0.75f)),
             tonalElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -83,7 +82,7 @@ fun TutorialPopupDialog(
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Heritage Header
                 Surface(
-                    color = AngkorLogoDeep,
+                    color = AppTheme.colors.headerContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -106,7 +105,7 @@ fun TutorialPopupDialog(
                                 Text(
                                     text = strings.tutorialTitle,
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = KbachGoldBright
+                                    color = AppTheme.colors.headerAccent
                                 )
                                 Text(
                                     text = strings.tutorialSubtitle,
@@ -211,8 +210,8 @@ fun TutorialPopupDialog(
                         Button(
                             onClick = { onOkDismiss(dontShowAgain) },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AngkorLogoDeep,
-                                contentColor = KbachGoldBright
+                                containerColor = AppTheme.colors.headerContainer,
+                                contentColor = AppTheme.colors.headerAccent
                             ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
@@ -245,7 +244,7 @@ private fun TutorialStepCard(
         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
         border = BorderStroke(
             1.dp,
-            if (highlight) KbachGoldBright.copy(alpha = 0.7f)
+            if (highlight) AppTheme.colors.headerAccent.copy(alpha = 0.7f)
             else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
         ),
         modifier = Modifier.fillMaxWidth()
@@ -259,13 +258,13 @@ private fun TutorialStepCard(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(AngkorLogoDeep),
+                    .background(AppTheme.colors.headerContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = KbachGoldBright,
+                    tint = AppTheme.colors.headerAccent,
                     modifier = Modifier.size(18.dp)
                 )
             }

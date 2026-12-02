@@ -2,40 +2,70 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Primary Angkor Royal Maroon & Heritage Crimson (aligned with Khmer logo #340611)
+// Kept as named constants for legacy references while active UI uses AppTheme.colors
 val AngkorMaroon = Color(0xFF6E142B)
 val AngkorLogoDeep = Color(0xFF340611)
-val MaroonContainer = Color(0xFFFADDE4)
-val OnMaroonContainer = Color(0xFF3D0614)
-
-// Secondary Kbach Antique Gold
 val KbachGold = Color(0xFFA87412)
 val KbachGoldBright = Color(0xFFE0B446)
+
+// UI Interface 1 (Main Default): Ocean Sapphire Blue
+val OceanHeaderDeep = Color(0xFF0A244D)
+val OceanHeaderMid = Color(0xFF154380)
+val OceanPrimary = Color(0xFF1D4ED8)
+val OceanSecondary = Color(0xFF0284C7)
+val OceanTertiary = Color(0xFF0D9488)
+val OceanAccentBright = Color(0xFF60A5FA)
+val OceanBackgroundLight = Color(0xFFF2F7FF)
+val OceanSurfaceVariantLight = Color(0xFFE1EDFF)
+val OceanInkPrimary = Color(0xFF0B192C)
+val OceanInkSecondary = Color(0xFF445B78)
+val OceanOutline = Color(0xFFC2D7F5)
+
+// UI Interface 2: Angkor Royal Maroon & Gold
+val MaroonContainer = Color(0xFFFADDE4)
+val OnMaroonContainer = Color(0xFF3D0614)
 val GoldContainer = Color(0xFFFBE9C3)
 val OnGoldContainer = Color(0xFF3D2700)
-
-// Tertiary Temple Peacock Teal
 val TempleTeal = Color(0xFF0E6E69)
 val TempleTealContainer = Color(0xFFC8F1ED)
 val OnTempleTealContainer = Color(0xFF032B29)
-
-// Light Palm-Leaf Parchment Surfaces
 val PalmParchment = Color(0xFFFBF7EE)
-val CardIvory = Color(0xFFFFFFFF)
 val SoftSandSurface = Color(0xFFF3ECE0)
 val InkPrimary = Color(0xFF1F1417)
 val InkSecondary = Color(0xFF5D4C50)
 val OutlineSubtle = Color(0xFFD9CBB8)
 
-// Dark Angkor Temple Night Surfaces
-val DarkTempleNight = Color(0xFF13080C)
-val DarkTempleCard = Color(0xFF1F0F15)
-val DarkSurfaceVariant = Color(0xFF2E1821)
-val DarkInkPrimary = Color(0xFFF7EFE7)
-val DarkInkSecondary = Color(0xFFCBB9B2)
-val DarkOutline = Color(0xFF52353E)
+// UI Interface 3: Emerald Forest & Amber Sun
+val EmeraldHeaderDeep = Color(0xFF05382B)
+val EmeraldHeaderMid = Color(0xFF0B5C47)
+val EmeraldPrimary = Color(0xFF047857)
+val EmeraldSecondary = Color(0xFFD97706)
+val EmeraldAccentBright = Color(0xFF34D399)
+val EmeraldBackgroundLight = Color(0xFFF1FBF6)
+val EmeraldSurfaceVariantLight = Color(0xFFDDF4EA)
+val EmeraldOutline = Color(0xFFB7DFCE)
 
-// Status
+// UI Interface 4: Amethyst Galaxy & Aurora Sky
+val AmethystHeaderDeep = Color(0xFF230C4D)
+val AmethystHeaderMid = Color(0xFF421C82)
+val AmethystPrimary = Color(0xFF6D28D9)
+val AmethystSecondary = Color(0xFF0284C7)
+val AmethystAccentBright = Color(0xFFC084FC)
+val AmethystBackgroundLight = Color(0xFFF7F4FF)
+val AmethystSurfaceVariantLight = Color(0xFFEBE3FF)
+val AmethystOutline = Color(0xFFD4C5FA)
+
+// UI Interface 5: Sunset Terracotta & Warm Gold
+val SunsetHeaderDeep = Color(0xFF5C1D0C)
+val SunsetHeaderMid = Color(0xFF9A3412)
+val SunsetPrimary = Color(0xFFEA580C)
+val SunsetSecondary = Color(0xFFCA8A04)
+val SunsetAccentBright = Color(0xFFFDBA74)
+val SunsetBackgroundLight = Color(0xFFFFF8F2)
+val SunsetSurfaceVariantLight = Color(0xFFFFE9D6)
+val SunsetOutline = Color(0xFFF2C9AC)
+
+// Status Colors
 val ErrorRed = Color(0xFFDC2626)
 val ErrorContainerLight = Color(0xFFFEE2E2)
 val ErrorContainerDark = Color(0xFF7F1D1D)

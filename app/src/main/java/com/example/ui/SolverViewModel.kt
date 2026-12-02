@@ -33,6 +33,7 @@ import com.example.data.local.LocalUserEntity
 import com.example.data.local.PasswordHasher
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.PreparedAttachment
+import com.example.ui.theme.AppUiTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,6 +63,8 @@ data class SolverUiState(
     val gradeLevel: GradeLevel = GradeLevel.UPPER_SECONDARY,
     val selectedSubject: SubjectCategory = SubjectCategory.ALL,
     val autoSolveOnAttach: Boolean = true,
+    val selectedUiTheme: AppUiTheme = AppUiTheme.OCEAN_BLUE,
+    val drawingModeEnabled: Boolean = true,
     val selectedModelId: String = GeminiModelCatalog.defaultModel.id,
     val essayLength: KhmerEssayLength = KhmerEssayLength.STANDARD,
     val strings: LocalizedUiStrings = AppStrings.forLanguage("km"),
@@ -182,6 +185,8 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         gradeLevel = prefs.gradeLevel,
                         selectedSubject = prefs.selectedSubject,
                         autoSolveOnAttach = prefs.autoSolveOnAttach,
+                        selectedUiTheme = prefs.selectedUiTheme,
+                        drawingModeEnabled = prefs.drawingModeEnabled,
                         selectedModelId = prefs.selectedModelId,
                         essayLength = prefs.essayLength,
                         strings = AppStrings.forLanguage(prefs.languageCode),
@@ -908,6 +913,20 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun selectUiTheme(theme: AppUiTheme) {
+        _uiState.update { it.copy(selectedUiTheme = theme) }
+        viewModelScope.launch {
+            prefsRepo.updateUiTheme(theme)
+        }
+    }
+
+    fun setDrawingModeEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(drawingModeEnabled = enabled) }
+        viewModelScope.launch {
+            prefsRepo.updateDrawingModeEnabled(enabled)
+        }
+    }
+
     fun triggerThailandBlockedNotice() {
         _uiState.update { it.copy(thailandBlockedNotice = true) }
     }
@@ -1088,7 +1107,8 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     essayLength = state.essayLength,
                     lessonMemoryContext = memoryContext,
                     explicitLevelLabel = parsedCommand.levelLabel,
-                    customSubjectOverride = safeCustomSubject
+                    customSubjectOverride = safeCustomSubject,
+                    drawingModeEnabled = state.drawingModeEnabled
                 ).collect { update ->
                     finalText = update.text
                     resolvedModelUsed = update.usedModelId

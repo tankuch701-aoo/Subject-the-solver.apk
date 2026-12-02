@@ -54,7 +54,7 @@ import coil.compose.AsyncImage
 import com.example.data.curriculum.LocalizedUiStrings
 import com.example.data.curriculum.SubjectCategory
 import com.example.data.local.CreatedLessonPostEntity
-import com.example.ui.theme.KbachGoldBright
+import com.example.ui.theme.AppTheme
 import java.io.File
 
 @Composable
@@ -187,7 +187,7 @@ fun OnlineListTab(
                     onClick = { selectedPostForReader = post },
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, KbachGoldBright.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, AppTheme.colors.cardBorderTint.copy(alpha = 0.45f)),
                     tonalElevation = 1.dp,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -325,7 +325,7 @@ fun OnlineListTab(
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.25.dp, KbachGoldBright.copy(alpha = 0.65f)),
+                border = BorderStroke(1.25.dp, AppTheme.colors.cardBorderTint.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 22.dp)

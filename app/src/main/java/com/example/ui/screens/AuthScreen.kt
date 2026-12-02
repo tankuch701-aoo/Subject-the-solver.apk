@@ -72,8 +72,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.curriculum.LocalizedUiStrings
 import com.example.data.local.LocalUserEntity
-import com.example.ui.theme.AngkorLogoDeep
-import com.example.ui.theme.KbachGoldBright
+import com.example.ui.theme.AppTheme
 import java.io.File
 
 @Composable
@@ -92,14 +91,16 @@ fun AuthGateScreen(
 ) {
     val isKhmer = languageCode.equals("km", ignoreCase = true)
 
+    val themeColors = AppTheme.colors
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        AngkorLogoDeep,
-                        Color(0xFF4F0E1F),
+                        themeColors.headerContainer,
+                        themeColors.headerGradientMid,
                         MaterialTheme.colorScheme.background
                     )
                 )
@@ -127,7 +128,7 @@ fun AuthGateScreen(
                     Text(
                         text = strings.viewTutorialAgain,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = KbachGoldBright,
+                        color = AppTheme.colors.headerAccent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -160,7 +161,7 @@ fun AuthGateScreen(
                 Text(
                     text = strings.appTitle,
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = KbachGoldBright
+                    color = AppTheme.colors.headerAccent
                 )
                 Text(
                     text = strings.authWelcomeTitle,
@@ -178,7 +179,7 @@ fun AuthGateScreen(
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.25.dp, KbachGoldBright.copy(alpha = 0.6f)),
+                border = BorderStroke(1.25.dp, AppTheme.colors.headerAccent.copy(alpha = 0.6f)),
                 tonalElevation = 4.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -201,7 +202,7 @@ fun AuthGateScreen(
                 Icon(
                     imageVector = Icons.Rounded.Security,
                     contentDescription = null,
-                    tint = KbachGoldBright,
+                    tint = AppTheme.colors.headerAccent,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
@@ -237,7 +238,7 @@ fun AccountProfileDialog(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.5.dp, KbachGoldBright.copy(alpha = 0.65f)),
+            border = BorderStroke(1.5.dp, AppTheme.colors.headerAccent.copy(alpha = 0.65f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp)
@@ -279,8 +280,8 @@ fun AccountProfileDialog(
                 if (user != null && !showSwitchAuthForm) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = AngkorLogoDeep,
-                        border = BorderStroke(1.dp, KbachGoldBright.copy(alpha = 0.6f)),
+                        color = AppTheme.colors.headerContainer,
+                        border = BorderStroke(1.dp, AppTheme.colors.headerAccent.copy(alpha = 0.6f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -298,7 +299,7 @@ fun AccountProfileDialog(
                                 Text(
                                     text = user.name,
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = KbachGoldBright,
+                                    color = AppTheme.colors.headerAccent,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -316,7 +317,7 @@ fun AccountProfileDialog(
                                     Text(
                                         text = strings.authUploadProfilePhoto,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = KbachGoldBright
+                                        color = AppTheme.colors.headerAccent
                                     )
                                 }
                             }
@@ -418,10 +419,10 @@ private fun AuthFormContent(
                     onClearError()
                 },
                 shape = RoundedCornerShape(12.dp),
-                color = if (!isSignUpMode) AngkorLogoDeep else MaterialTheme.colorScheme.surfaceVariant,
+                color = if (!isSignUpMode) AppTheme.colors.headerContainer else MaterialTheme.colorScheme.surfaceVariant,
                 border = BorderStroke(
                     1.dp,
-                    if (!isSignUpMode) KbachGoldBright else Color.Transparent
+                    if (!isSignUpMode) AppTheme.colors.headerAccent else Color.Transparent
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -432,7 +433,7 @@ private fun AuthFormContent(
                     Text(
                         text = strings.authSignInTab,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (!isSignUpMode) KbachGoldBright else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (!isSignUpMode) AppTheme.colors.headerAccent else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -443,10 +444,10 @@ private fun AuthFormContent(
                     onClearError()
                 },
                 shape = RoundedCornerShape(12.dp),
-                color = if (isSignUpMode) AngkorLogoDeep else MaterialTheme.colorScheme.surfaceVariant,
+                color = if (isSignUpMode) AppTheme.colors.headerContainer else MaterialTheme.colorScheme.surfaceVariant,
                 border = BorderStroke(
                     1.dp,
-                    if (isSignUpMode) KbachGoldBright else Color.Transparent
+                    if (isSignUpMode) AppTheme.colors.headerAccent else Color.Transparent
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -457,7 +458,7 @@ private fun AuthFormContent(
                     Text(
                         text = strings.authSignUpTab,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (isSignUpMode) KbachGoldBright else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (isSignUpMode) AppTheme.colors.headerAccent else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -594,8 +595,8 @@ private fun AuthFormContent(
             },
             enabled = !isProcessing,
             colors = ButtonDefaults.buttonColors(
-                containerColor = AngkorLogoDeep,
-                contentColor = KbachGoldBright
+                containerColor = AppTheme.colors.headerContainer,
+                contentColor = AppTheme.colors.headerAccent
             ),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
@@ -607,7 +608,7 @@ private fun AuthFormContent(
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     strokeWidth = 2.dp,
-                    color = KbachGoldBright
+                    color = AppTheme.colors.headerAccent
                 )
             } else {
                 Text(
@@ -632,7 +633,7 @@ fun ProfileAvatarBox(
         modifier = Modifier
             .size(sizeDp.dp)
             .clip(CircleShape)
-            .background(KbachGoldBright.copy(alpha = 0.22f))
+            .background(AppTheme.colors.headerAccent.copy(alpha = 0.22f))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center
     ) {
@@ -647,7 +648,7 @@ fun ProfileAvatarBox(
             Text(
                 text = initial,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = KbachGoldBright
+                color = AppTheme.colors.headerAccent
             )
         }
     }
