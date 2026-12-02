@@ -1003,11 +1003,11 @@ fun SettingsScreen(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "v${BuildConfig.VERSION_NAME} • ${securityStatus.signatureSchemeLabel} (${if (securityStatus.isSignatureVerified) "Verified" else "Active"})",
+                                text = "v${BuildConfig.VERSION_NAME} • ${securityStatus.signatureSchemeLabel}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(
-                                text = "Cert SHA-256: ${securityStatus.certSha256Prefix}… • KeyStore AES-256-GCM (${if (securityStatus.isKeyStoreAvailable) "Hardware" else "Active"}) • Release Guard: ${if (securityStatus.isReleaseHardened) "Strict" else "Standard"} • FLAG_SECURE + Tapjacking + TLS 1.2/1.3.",
+                                text = "Cert SHA-256: ${securityStatus.certSha256Prefix}… (${securityStatus.certAlgorithmLabel}) • KeyStore AES-256-GCM (${if (securityStatus.isKeyStoreAvailable) "Hardware" else "Active"}) • Release Guard: ${if (securityStatus.isReleaseHardened) "Verified Strict" else "Standard"} • FLAG_SECURE + Tapjacking + TLS 1.2/1.3.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

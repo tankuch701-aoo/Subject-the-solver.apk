@@ -56,6 +56,7 @@ jobs:
           if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ]; then
             "$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 "$APK_PATH" || "$BUILD_TOOLS_DIR/zipalign" -c 4 "$APK_PATH"
             "$BUILD_TOOLS_DIR/apksigner" verify --min-sdk-version 24 --verbose --print-certs "$APK_PATH"
+            "$BUILD_TOOLS_DIR/apksigner" verify --min-sdk-version 21 --print-certs "$APK_PATH"
           fi
 
           VERSION_NAME=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)
