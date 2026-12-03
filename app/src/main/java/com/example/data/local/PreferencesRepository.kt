@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.ai.GeminiApiClient
 import com.example.data.ai.GeminiModelCatalog
 import com.example.data.curriculum.GradeLevel
 import com.example.data.curriculum.KhmerEssayLength
@@ -68,7 +69,7 @@ class PreferencesRepository(private val context: Context) {
         val subject = SubjectCategory.fromId(prefs[Keys.SELECTED_SUBJECT])
         val autoSolve = prefs[Keys.AUTO_SOLVE_ON_ATTACH] ?: true
         val rawStoredApiKey = prefs[Keys.CUSTOM_GEMINI_API_KEY]?.trim().orEmpty()
-        val customApiKey = ApiKeyCrypto.decrypt(rawStoredApiKey)
+        val customApiKey = GeminiApiClient.sanitizeApiKey(ApiKeyCrypto.decrypt(rawStoredApiKey))
         val modelId = GeminiModelCatalog.sanitizeOrMigrateModelId(prefs[Keys.SELECTED_MODEL_ID])
         val essayLength = KhmerEssayLength.fromId(prefs[Keys.ESSAY_LENGTH])
         val loggedInUserId = prefs[Keys.LOGGED_IN_USER_ID]?.takeIf { it > 0L }
@@ -135,12 +136,12 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun updateCustomGeminiApiKey(apiKey: String) {
-        val trimmed = apiKey.trim()
+        val cleaned = GeminiApiClient.sanitizeApiKey(apiKey)
         context.dataStore.edit { prefs ->
-            if (trimmed.isEmpty()) {
+            if (cleaned.isEmpty()) {
                 prefs.remove(Keys.CUSTOM_GEMINI_API_KEY)
             } else {
-                prefs[Keys.CUSTOM_GEMINI_API_KEY] = ApiKeyCrypto.encrypt(trimmed)
+                prefs[Keys.CUSTOM_GEMINI_API_KEY] = ApiKeyCrypto.encrypt(cleaned)
             }
         }
     }

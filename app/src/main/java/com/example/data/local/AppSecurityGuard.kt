@@ -111,4 +111,27 @@ object AppSecurityGuard {
             isKeyStoreAvailable = keyStoreOk
         )
     }
+
+    @Suppress("DEPRECATION")
+    fun getPackageAndCertSha1(context: Context): Pair<String, String>? {
+        return runCatching {
+            val pm = context.packageManager
+            val pkgName = context.packageName
+            val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(pkgName, PackageManager.GET_SIGNING_CERTIFICATES)
+                val signingInfo = info.signingInfo
+                if (signingInfo?.hasMultipleSigners() == true) {
+                    signingInfo.apkContentsSigners
+                } else {
+                    signingInfo?.signingCertificateHistory
+                }
+            } else {
+                pm.getPackageInfo(pkgName, PackageManager.GET_SIGNATURES).signatures
+            }
+            val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return@runCatching null
+            val sha1 = MessageDigest.getInstance("SHA-1").digest(certBytes)
+            val hex = sha1.joinToString("") { "%02X".format(it) }
+            pkgName to hex
+        }.getOrNull()
+    }
 }

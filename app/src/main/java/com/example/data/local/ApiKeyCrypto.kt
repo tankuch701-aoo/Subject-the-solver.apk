@@ -71,7 +71,9 @@ object ApiKeyCrypto {
     }
 
     fun decrypt(storedValue: String): String {
-        val trimmed = storedValue.trim()
+        val trimmed = storedValue
+            .filterNot { it == '\u200B' || it == '\u200C' || it == '\u200D' || it == '\uFEFF' }
+            .trim()
         if (trimmed.isEmpty()) return ""
         val isV2 = trimmed.startsWith(ENC_PREFIX_V2)
         val isV1 = trimmed.startsWith(ENC_PREFIX_V1)

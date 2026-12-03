@@ -676,12 +676,10 @@ fun SettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     onClick = {
-                                        val clipText = clipboard.getText()?.text
-                                            ?.filter { it.code in 0x21..0x7E }
-                                            ?.trim()
-                                            .orEmpty()
-                                        if (clipText.isNotEmpty()) {
-                                            draftKey = clipText
+                                        val rawClip = clipboard.getText()?.text.orEmpty()
+                                        val sanitizedClip = GeminiApiClient.sanitizeApiKey(rawClip)
+                                        if (sanitizedClip.isNotEmpty()) {
+                                            draftKey = sanitizedClip
                                         }
                                     }
                                 ) {
@@ -709,7 +707,11 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = { onSaveApiKey(draftKey.trim()) },
+                            onClick = {
+                                val cleaned = GeminiApiClient.sanitizeApiKey(draftKey)
+                                draftKey = cleaned
+                                onSaveApiKey(cleaned)
+                            },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -764,7 +766,11 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { onVerifyCurrentKey(draftKey.trim()) },
+                            onClick = {
+                                val cleaned = GeminiApiClient.sanitizeApiKey(draftKey)
+                                if (cleaned.isNotEmpty()) draftKey = cleaned
+                                onVerifyCurrentKey(cleaned)
+                            },
                             enabled = !isCheckingKey,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
@@ -1028,9 +1034,9 @@ fun SettingsScreen(
                 SettingsSectionCard(
                     title = strings.essayLengthTitle,
                     subtitle = if (isKhmer) {
-                        "កំណត់ប្រវែងតែងសេចក្តីភាសាខ្មែរ (អាចសរសេរ ១០០+ បន្ទាត់ ឬ ១-៥ ទំព័រពេញ)"
+                        "លំនាំដើម «ស្វ័យប្រវត្តិ»៖ សរសេរតែងសេចក្តីពេញលេញតាមចំនួនបន្ទាត់ ឬទំព័រដែលអ្នកស្នើសុំ (ឧ. ១០០ បន្ទាត់)"
                     } else {
-                        "Set default essay length for ភាសាខ្មែរ & long-form writing (100+ lines up to 5 pages)"
+                        "Default Auto matches whatever lines or pages you request, writing the full essay without explaining or cutting short"
                     },
                     icon = Icons.Rounded.Bolt
                 ) {

@@ -1731,10 +1731,11 @@ private fun ChatInputBar(
                 // Context indicator pill inside chat box for Khmer Essay length
                 if (uiState.selectedSubject == SubjectCategory.LITERATURE) {
                     val nextLength = when (uiState.essayLength) {
-                        KhmerEssayLength.STANDARD -> KhmerEssayLength.LINES_100
+                        KhmerEssayLength.AUTO -> KhmerEssayLength.LINES_100
                         KhmerEssayLength.LINES_100 -> KhmerEssayLength.PAGES_3
                         KhmerEssayLength.PAGES_3 -> KhmerEssayLength.PAGES_5
                         KhmerEssayLength.PAGES_5 -> KhmerEssayLength.STANDARD
+                        KhmerEssayLength.STANDARD -> KhmerEssayLength.AUTO
                     }
                     Surface(
                         onClick = { onEssayLengthSelected(nextLength) },

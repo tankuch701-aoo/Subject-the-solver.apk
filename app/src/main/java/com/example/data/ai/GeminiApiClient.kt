@@ -5,6 +5,8 @@ import android.util.Log
 import com.example.BuildConfig
 import com.example.data.curriculum.CountryCurriculum
 import com.example.data.curriculum.CurriculumCatalog
+import com.example.data.curriculum.EssayRequestAnalyzer
+import com.example.data.curriculum.EssayRequestProfile
 import com.example.data.curriculum.GradeLevel
 import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.KhmerOutputSanitizer
@@ -63,7 +65,9 @@ data class StreamSolveUpdate(
     val usedModelId: String
 )
 
-class GeminiApiClient {
+class GeminiApiClient(
+    private val androidIdentityProvider: (() -> Pair<String, String>?)? = null
+) {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -100,14 +104,54 @@ class GeminiApiClient {
     companion object {
         private const val TAG = "GeminiApiClient"
         const val GET_API_KEY_URL = "https://aistudio.google.com/app/apikey"
+        private val googleApiKeyRegex = Regex("""AIza[0-9A-Za-z_\-]{25,}""")
+
+        fun sanitizeApiKey(rawKey: String): String {
+            if (rawKey.isBlank()) return ""
+            val invisibleCleaned = rawKey
+                .replace("\u200B", "")
+                .replace("\u200C", "")
+                .replace("\u200D", "")
+                .replace("\uFEFF", "")
+                .trim()
+            if (invisibleCleaned.isEmpty() || invisibleCleaned == "MY_GEMINI_API_KEY") return ""
+
+            googleApiKeyRegex.find(invisibleCleaned)?.value?.let { extracted ->
+                return extracted
+            }
+
+            val stripped = invisibleCleaned
+                .removePrefix("GEMINI_API_KEY=")
+                .removePrefix("API_KEY=")
+                .removePrefix("Bearer ")
+                .trim()
+                .trim('"', '\'', '`', '“', '”', '‘', '’', ';', ',')
+                .filter { ch -> ch.code in 0x21..0x7E }
+                .trim('"', '\'', '`', ';', ',')
+            if (stripped.isEmpty() || stripped == "MY_GEMINI_API_KEY") return ""
+            return stripped
+        }
     }
 
-    private fun sanitizeApiKey(rawKey: String): String {
-        val cleaned = rawKey
-            .filter { ch -> ch.code in 0x21..0x7E }
-            .trim()
-        if (cleaned.isEmpty() || cleaned == "MY_GEMINI_API_KEY") return ""
-        return cleaned
+    private fun Request.Builder.withOptionalAndroidIdentity(includeIdentity: Boolean): Request.Builder {
+        if (includeIdentity) {
+            androidIdentityProvider?.invoke()?.let { (pkg, sha1) ->
+                if (pkg.isNotBlank() && sha1.isNotBlank()) {
+                    addHeader("X-Android-Package", pkg)
+                    addHeader("X-Android-Cert", sha1)
+                }
+            }
+        }
+        return this
+    }
+
+    private fun shouldRetryWithAndroidIdentity(code: Int, errBody: String): Boolean {
+        if (code != 400 && code != 403) return false
+        if (androidIdentityProvider?.invoke() == null) return false
+        return errBody.contains("android", ignoreCase = true) ||
+            errBody.contains("blocked", ignoreCase = true) ||
+            errBody.contains("referer", ignoreCase = true) ||
+            errBody.contains("API_KEY", ignoreCase = true)
     }
 
     fun resolveEffectiveApiKey(customApiKey: String): String {
@@ -147,28 +191,46 @@ class GeminiApiClient {
         }
 
         try {
-            val request = Request.Builder()
+            fun buildVerifyReq(withAndroidHeaders: Boolean): Request = Request.Builder()
                 .url("https://generativelanguage.googleapis.com/v1beta/models")
                 .cacheControl(CacheControl.FORCE_NETWORK)
                 .addHeader("Cache-Control", "no-store")
                 .addHeader("x-goog-api-key", key)
+                .withOptionalAndroidIdentity(withAndroidHeaders)
                 .get()
                 .build()
-            probeClient.newCall(request).execute().use { resp ->
+
+            probeClient.newCall(buildVerifyReq(withAndroidHeaders = false)).execute().use { resp ->
                 if (resp.isSuccessful) {
-                    ApiKeyCheckResult(
+                    return@withContext ApiKeyCheckResult(
                         isValid = true,
                         message = "Gemini API key verified and connected.",
                         source = source
                     )
-                } else {
-                    val errBody = resp.body?.string().orEmpty()
-                    ApiKeyCheckResult(
-                        isValid = false,
-                        message = parseApiErrorMessage(errBody, resp.code),
-                        source = source
-                    )
                 }
+                val errBody = resp.body?.string().orEmpty()
+                if (shouldRetryWithAndroidIdentity(resp.code, errBody)) {
+                    probeClient.newCall(buildVerifyReq(withAndroidHeaders = true)).execute().use { retryResp ->
+                        if (retryResp.isSuccessful) {
+                            return@withContext ApiKeyCheckResult(
+                                isValid = true,
+                                message = "Gemini API key verified and connected.",
+                                source = source
+                            )
+                        }
+                        val retryErr = retryResp.body?.string().orEmpty()
+                        return@withContext ApiKeyCheckResult(
+                            isValid = false,
+                            message = parseApiErrorMessage(retryErr, retryResp.code),
+                            source = source
+                        )
+                    }
+                }
+                ApiKeyCheckResult(
+                    isValid = false,
+                    message = parseApiErrorMessage(errBody, resp.code),
+                    source = source
+                )
             }
         } catch (e: CancellationException) {
             throw e
@@ -212,18 +274,29 @@ class GeminiApiClient {
                 val key = resolveEffectiveApiKey(customApiKey)
                 if (key.isEmpty()) throw MissingGeminiApiKeyException()
 
-                val request = Request.Builder()
+                fun buildModelsReq(withAndroidHeaders: Boolean): Request = Request.Builder()
                     .url("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")
                     .cacheControl(CacheControl.FORCE_NETWORK)
                     .addHeader("Cache-Control", "no-store")
                     .addHeader("x-goog-api-key", key)
+                    .withOptionalAndroidIdentity(withAndroidHeaders)
                     .get()
                     .build()
 
-                probeClient.newCall(request).execute().use { resp ->
-                    val raw = resp.body?.string().orEmpty()
-                    if (!resp.isSuccessful) {
-                        throw GeminiApiException(resp.code, parseApiErrorMessage(raw, resp.code))
+                probeClient.newCall(buildModelsReq(withAndroidHeaders = false)).execute().use { initialResp ->
+                    val rawFirst = initialResp.body?.string().orEmpty()
+                    val raw = if (initialResp.isSuccessful) {
+                        rawFirst
+                    } else if (shouldRetryWithAndroidIdentity(initialResp.code, rawFirst)) {
+                        probeClient.newCall(buildModelsReq(withAndroidHeaders = true)).execute().use { retryResp ->
+                            val retryRaw = retryResp.body?.string().orEmpty()
+                            if (!retryResp.isSuccessful) {
+                                throw GeminiApiException(retryResp.code, parseApiErrorMessage(retryRaw, retryResp.code))
+                            }
+                            retryRaw
+                        }
+                    } else {
+                        throw GeminiApiException(initialResp.code, parseApiErrorMessage(rawFirst, initialResp.code))
                     }
                     val root = JSONObject(raw)
                     val arr = root.optJSONArray("models") ?: JSONArray()
@@ -349,6 +422,7 @@ class GeminiApiClient {
         }
 
         val modelProfile = GeminiModelCatalog.findById(modelId)
+        val essayProfile = EssayRequestAnalyzer.analyze(userText, selectedSubject)
         val systemInstruction = buildSolverSystemInstruction(
             country = country,
             customCountryName = customCountryName,
@@ -356,8 +430,8 @@ class GeminiApiClient {
             gradeLevel = gradeLevel,
             selectedSubject = selectedSubject,
             essayLength = essayLength,
+            essayProfile = essayProfile,
             lessonMemoryContext = lessonMemoryContext,
-            userPrompt = userText,
             explicitLevelLabel = explicitLevelLabel,
             customSubjectOverride = customSubjectOverride,
             qualityHint = modelProfile.promptQualityHint,
@@ -371,7 +445,9 @@ class GeminiApiClient {
             attachmentPath = attachmentPath,
             attachmentMimeType = attachmentMimeType,
             attachmentName = attachmentName,
-            temperature = modelProfile.temperature
+            temperature = if (essayProfile.isPureEssayOnly) maxOf(modelProfile.temperature, 0.35) else modelProfile.temperature,
+            essayProfile = essayProfile,
+            essayLength = essayLength
         )
 
         val (response, resolvedModelId) = executeStreamWithFallback(
@@ -623,12 +699,20 @@ class GeminiApiClient {
         var lastErr = ""
 
         for (candidate in candidates) {
-            val resp = callStreamEndpoint(apiKey, candidate, payloadJson)
+            val resp = callStreamEndpoint(apiKey, candidate, payloadJson, withAndroidHeaders = false)
             if (resp.isSuccessful) return resp to candidate
 
             lastCode = resp.code
             lastErr = resp.body?.string().orEmpty()
             resp.close()
+
+            if (shouldRetryWithAndroidIdentity(lastCode, lastErr)) {
+                val retryResp = callStreamEndpoint(apiKey, candidate, payloadJson, withAndroidHeaders = true)
+                if (retryResp.isSuccessful) return retryResp to candidate
+                lastCode = retryResp.code
+                lastErr = retryResp.body?.string().orEmpty()
+                retryResp.close()
+            }
 
             if (!isModelUnavailableResponse(lastCode, lastErr)) {
                 throw GeminiApiException(lastCode, parseApiErrorMessage(lastErr, lastCode))
@@ -650,7 +734,7 @@ class GeminiApiClient {
         var lastErr = ""
 
         for (candidate in candidates) {
-            val resp = callUnaryEndpoint(apiKey, candidate, payloadJson)
+            val resp = callUnaryEndpoint(apiKey, candidate, payloadJson, withAndroidHeaders = false)
             if (resp.isSuccessful) {
                 val raw = resp.body?.string().orEmpty()
                 resp.close()
@@ -666,6 +750,24 @@ class GeminiApiClient {
             lastErr = resp.body?.string().orEmpty()
             resp.close()
 
+            if (shouldRetryWithAndroidIdentity(lastCode, lastErr)) {
+                val retryResp = callUnaryEndpoint(apiKey, candidate, payloadJson, withAndroidHeaders = true)
+                if (retryResp.isSuccessful) {
+                    val raw = retryResp.body?.string().orEmpty()
+                    retryResp.close()
+                    val text = extractTextFromCandidateJson(raw)
+                    if (text.isNotBlank()) return text to candidate
+                    val blockReason = extractBlockOrFinishReason(raw)
+                    if (!blockReason.isNullOrBlank()) {
+                        throw GeminiApiException(422, "Gemini ($candidate) stopped: $blockReason")
+                    }
+                    return "" to candidate
+                }
+                lastCode = retryResp.code
+                lastErr = retryResp.body?.string().orEmpty()
+                retryResp.close()
+            }
+
             if (!isModelUnavailableResponse(lastCode, lastErr)) {
                 throw GeminiApiException(lastCode, parseApiErrorMessage(lastErr, lastCode))
             }
@@ -675,7 +777,12 @@ class GeminiApiClient {
         throw GeminiApiException(lastCode, parseApiErrorMessage(lastErr, lastCode))
     }
 
-    private fun callStreamEndpoint(apiKey: String, model: String, payloadJson: String): okhttp3.Response {
+    private fun callStreamEndpoint(
+        apiKey: String,
+        model: String,
+        payloadJson: String,
+        withAndroidHeaders: Boolean
+    ): okhttp3.Response {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse"
         val request = Request.Builder()
             .url(url)
@@ -683,12 +790,18 @@ class GeminiApiClient {
             .addHeader("Cache-Control", "no-store")
             .addHeader("x-goog-api-key", apiKey)
             .addHeader("Content-Type", "application/json")
+            .withOptionalAndroidIdentity(withAndroidHeaders)
             .post(payloadJson.toRequestBody(jsonMediaType))
             .build()
         return client.newCall(request).execute()
     }
 
-    private fun callUnaryEndpoint(apiKey: String, model: String, payloadJson: String): okhttp3.Response {
+    private fun callUnaryEndpoint(
+        apiKey: String,
+        model: String,
+        payloadJson: String,
+        withAndroidHeaders: Boolean
+    ): okhttp3.Response {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val request = Request.Builder()
             .url(url)
@@ -696,6 +809,7 @@ class GeminiApiClient {
             .addHeader("Cache-Control", "no-store")
             .addHeader("x-goog-api-key", apiKey)
             .addHeader("Content-Type", "application/json")
+            .withOptionalAndroidIdentity(withAndroidHeaders)
             .post(payloadJson.toRequestBody(jsonMediaType))
             .build()
         return client.newCall(request).execute()
@@ -708,8 +822,8 @@ class GeminiApiClient {
         gradeLevel: GradeLevel,
         selectedSubject: SubjectCategory,
         essayLength: KhmerEssayLength,
+        essayProfile: EssayRequestProfile,
         lessonMemoryContext: String,
-        userPrompt: String,
         explicitLevelLabel: String? = null,
         customSubjectOverride: String? = null,
         qualityHint: String = "",
@@ -749,12 +863,13 @@ class GeminiApiClient {
             selectedSubject == SubjectCategory.MATHEMATICS_GEOMETRY ||
             selectedSubject == SubjectCategory.HOME_ECONOMICS
 
-        val visualAbilityRule = if (!drawingModeEnabled) {
+        val shouldDrawVisual = drawingModeEnabled && !essayProfile.isPureEssayOnly
+
+        val visualAbilityRule = if (!shouldDrawVisual) {
             """
-            DRAWING PICTURES MODE: DISABLED BY USER
-            - The user explicitly turned OFF Drawing Pictures Mode for all subjects.
+            DRAWING PICTURES MODE: ${if (essayProfile.isPureEssayOnly) "SUPPRESSED FOR PURE ESSAY WRITING (តែងសេចក្ដី)" else "DISABLED BY USER"}
             - Do NOT output any [VISUAL_BLUEPRINT] block anywhere in your response.
-            - Provide crystal-clear, step-by-step text explanations, formulas, color/grammar guides, and final answers only.
+            - Focus 100% on crystal-clear, full-length written content matching the user's exact request.
             """.trimIndent()
         } else {
             val subjectSpecificVisualGuidance = when (selectedSubject) {
@@ -786,26 +901,48 @@ class GeminiApiClient {
             """.trimIndent()
         }
 
-        val isKhmerLiteratureEssay = selectedSubject == SubjectCategory.LITERATURE ||
-            userPrompt.contains("តែងសេចក្តី") ||
-            userPrompt.contains("ភាសាខ្មែរ") ||
-            userPrompt.contains("essay", ignoreCase = true) ||
-            userPrompt.contains("បន្ទាត់") ||
-            userPrompt.contains("ទំព័រ")
+        val resolvedEssayTargetLine = when {
+            essayProfile.requestedLines != null ->
+                "EXACT USER REQUIREMENT: Write AT LEAST ${essayProfile.requestedLines} full lines of essay prose (write each distinct sentence/line cleanly so the completed essay genuinely reaches or exceeds ${essayProfile.requestedLines} lines!)."
+            essayProfile.requestedPages != null ->
+                "EXACT USER REQUIREMENT: Write AT LEAST ${essayProfile.requestedPages} full pages (~${essayProfile.requestedPages * 65} to ${essayProfile.requestedPages * 80} lines of rich, unbroken essay prose)."
+            essayLength == KhmerEssayLength.AUTO ->
+                "AUTO LENGTH MODE: Match whatever depth/length the student asks for; if unspecified, write a complete, authentic full-length MoEYS essay (at least 60–90 rich lines, NEVER a short summary or outline)."
+            else ->
+                "TARGET PRESET LENGTH: ${essayLength.labelEn} — ${essayLength.promptGuidance}"
+        }
 
-        val essayWritingRule = if (isKhmerLiteratureEssay) {
+        val essayWritingRule = if (essayProfile.isEssayRequest) {
             """
-            KHMER LITERATURE / ភាសាខ្មែរ & LONG-FORM តែងសេចក្តី RULES:
-            - Treat ភាសាខ្មែរ (especially តែងសេចក្តី ពន្យល់ / ពិភាក្សា / ប្រៀបធៀប) as a rigorous high-level national exam subject.
-            - Target Essay Length Setting: ${essayLength.labelEn} (${essayLength.promptGuidance}).
-            - If the user asks in their prompt for a specific length (such as 100 lines / ១០០ បន្ទាត់, 1 page / ១ ទំព័រ, or 5 pages / ៥ ទំព័រ), honor that requested length completely without cutting short or summarizing away paragraphs!
-            - Structure Khmer តែងសេចក្តី authentically following MoEYS grading criteria:
+            KHMER LITERATURE / ភាសាខ្មែរ & តែងសេចក្ដី DIRECT WRITING RULES (CRITICAL):
+            - $resolvedEssayTargetLine
+            - WRITE THE ACTUAL COMPLETE ESSAY VERBATIM FROM START TO FINISH.
+            - NEVER explain how to write the essay, NEVER output a short outline/skeleton instead of real paragraphs, NEVER skip parts with "...", NEVER stop early, and NEVER add extra tips/lessons or meta-commentary the user did not ask for.
+            - Structure តែងសេចក្ដី authentically following Cambodian MoEYS grading criteria:
               ១. សេចក្តីផ្តើម (លំនាំបញ្ហា ចំណូលបញ្ហា ចំណោទបញ្ហា)
-              ២. តួសេចក្តី (ឃ្លាភ្ជាប់សេចក្តី ពន្យល់ពាក្យគន្លឹះ ពន្យល់ន័យទូទៅ បកស្រាយលម្អិតជាមួយឧទាហរណ៍អក្សរសិល្ប៍ និងសង្គមជាក់ស្តែង ចំណុចស្រប-ផ្ទុយ-សំយោគតាមប្រភេទប្រធានបទ)
-              ៣. សេចក្តីបញ្ចប់ (វាយតម្លៃបញ្ហា មតិរួមផ្ទាល់ខ្លួន និងទស្សនៈបួងសួងអនាគត)
+              ២. តួសេចក្តី (ឃ្លាភ្ជាប់សេចក្តី ពន្យល់ពាក្យគន្លឹះ ពន្យល់ន័យទូទៅ បកស្រាយប្រធានយ៉ាងលម្អិតជាមួយឧទាហរណ៍អក្សរសិល្ប៍ខ្មែរ និងសង្គមជាក់ស្តែង ចំណុចស្រប ចំណុចផ្ទុយ សំយោគតាមប្រភេទប្រធាន)
+              ៣. សេចក្តីបញ្ចប់ (វាយតម្លៃបញ្ហា មតិរួមផ្ទាល់ខ្លួន និងទស្សនៈអនាគត)
             """.trimIndent()
         } else {
             ""
+        }
+
+        val solvingRulesBlock = if (essayProfile.isPureEssayOnly) {
+            """
+            ESSAY OUTPUT RULES (STRICT — WRITE ONLY WHAT THE USER ASKED FOR):
+            1. Start IMMEDIATELY with the essay title and "១. សេចក្តីផ្តើម". Do NOT write conversational preambles ("ប្រាកដណាស់", "ខាងក្រោមនេះគឺជា..."), curriculum summary banners, or advice on how to write.
+            2. Deliver ONLY the complete, full-length essay itself meeting or exceeding the requested number of lines/pages with rich continuous Khmer prose across all three MoEYS sections (សេចក្តីផ្តើម, តួសេចក្តី, សេចក្តីបញ្ចប់).
+            3. Do NOT summarize, truncate, cut short, or append unrelated follow-up explanations.
+            """.trimIndent()
+        } else {
+            """
+            SOLVING RULES:
+            1. Solve EVERY subject accurately (Mathematics, Physics, Chemistry, Biology, Literature / ភាសាខ្មែរ, English, Art & Drawing / សិល្បៈ, History & Civics, Computer Science, Economics, Home Economics / គេហវិទ្យា, Other Languages).
+            2. Cross-check the detected subject against the student's Country Curriculum Data above and any Imported Lesson Memory so answers match the exact class curriculum fast.
+            3. Begin your answer with a concise 1-line curriculum header showing Detected Subject + Local Curriculum Priority (after [VISUAL_BLUEPRINT] if included).
+            4. Give an immediate, clear, step-by-step solution with formulas, substitutions, reasoning, and a clearly highlighted Final Answer.
+            5. If the user uploads an image, handwritten problem, or PDF/document, read every visible equation, shape, label, or question carefully and solve it immediately.
+            """.trimIndent()
         }
 
         return """
@@ -829,12 +966,7 @@ class GeminiApiClient {
             1. Respond primarily in $langLabel, matching the user's language if they write in another allowed global language.
             2. Thailand and the Thai language are STRICTLY NOT ALLOWED in this application. Never use Thai script/language, never translate into Thai, and never provide Thailand-specific curriculum advice. If a user asks for Thailand or Thai translation, politely decline and offer support for any other global language or country curriculum instead.
 
-            SOLVING RULES:
-            1. Solve EVERY subject accurately (Mathematics, Physics, Chemistry, Biology, Literature / ភាសាខ្មែរ, English, Art & Drawing / សិល្បៈ, History & Civics, Computer Science, Economics, Home Economics / គេហវិទ្យា, Other Languages).
-            2. Cross-check the detected subject against the student's Country Curriculum Data above and any Imported Lesson Memory so answers match the exact class curriculum fast.
-            3. Begin your answer with a concise 1-line curriculum header showing Detected Subject + Local Curriculum Priority (after [VISUAL_BLUEPRINT] if included).
-            4. Give an immediate, clear, step-by-step solution with formulas, substitutions, reasoning, and a clearly highlighted Final Answer.
-            5. If the user uploads an image, handwritten problem, or PDF/document, read every visible equation, shape, label, or question carefully and solve it immediately.
+            $solvingRulesBlock
         """.trimIndent()
     }
 
@@ -845,7 +977,9 @@ class GeminiApiClient {
         attachmentPath: String?,
         attachmentMimeType: String?,
         attachmentName: String?,
-        temperature: Double = 0.25
+        temperature: Double = 0.25,
+        essayProfile: EssayRequestProfile? = null,
+        essayLength: KhmerEssayLength = KhmerEssayLength.AUTO
     ): String {
         val root = JSONObject()
         root.put("system_instruction", JSONObject().apply {
@@ -911,7 +1045,27 @@ class GeminiApiClient {
                 }
             }
         }
-        currentParts.put(JSONObject().put("text", userText))
+        val effectiveUserPrompt = if (essayProfile?.isPureEssayOnly == true) {
+            val lengthClause = when {
+                essayProfile.requestedLines != null ->
+                    "You MUST write at least ${essayProfile.requestedLines} separate, complete, meaningful essay lines/sentences (around ${essayProfile.requestedLines} lines total or more)."
+                essayProfile.requestedPages != null ->
+                    "You MUST write at least ${essayProfile.requestedPages} full printed pages (~${essayProfile.requestedPages * 65}+ full lines) of complete essay prose."
+                essayLength != KhmerEssayLength.AUTO && essayLength != KhmerEssayLength.STANDARD ->
+                    "Follow target length: ${essayLength.promptGuidance}"
+                else ->
+                    "Write the FULL complete essay from start to finish (rich Introduction, multi-paragraph expanded Body with real examples, and Conclusion — never a tiny summary)."
+            }
+            buildString {
+                append(userText)
+                append("\n\n[STRICT OUTPUT REQUIREMENT FOR ESSAY WRITING ONLY: ")
+                append(lengthClause)
+                append(" Write ONLY the actual completed essay itself starting right away with ១. សេចក្តីផ្តើម -> ២. តួសេចក្តី -> ៣. សេចក្តីបញ្ចប់. Do NOT give instructions on how to write it, do NOT output a short outline, and do NOT stop early or summarize away paragraphs.]")
+            }
+        } else {
+            userText
+        }
+        currentParts.put(JSONObject().put("text", effectiveUserPrompt))
 
         contents.put(JSONObject().apply {
             put("role", "user")
@@ -964,7 +1118,12 @@ class GeminiApiClient {
             JSONObject(raw).optJSONObject("error")?.optString("message")
         }.getOrNull()
         return if (!parsed.isNullOrBlank()) {
-            "Gemini API ($code): $parsed"
+            when {
+                parsed.contains("API key not valid", ignoreCase = true) ||
+                    parsed.contains("API_KEY_INVALID", ignoreCase = true) ->
+                    "Gemini API ($code): $parsed. Ensure you pasted the full AIza... key with no extra spaces/quotes and Generative Language API enabled."
+                else -> "Gemini API ($code): $parsed"
+            }
         } else {
             "Gemini API request failed with HTTP $code."
         }

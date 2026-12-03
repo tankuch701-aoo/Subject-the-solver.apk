@@ -1,8 +1,10 @@
 package com.example
 
+import com.example.data.ai.GeminiApiClient
 import com.example.data.ai.GeminiModelCatalog
 import com.example.data.curriculum.AppStrings
 import com.example.data.curriculum.CurriculumCatalog
+import com.example.data.curriculum.EssayRequestAnalyzer
 import com.example.data.curriculum.GradeLevel
 import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.KhmerOutputSanitizer
@@ -165,11 +167,42 @@ class CurriculumAndPolicyTest {
     }
 
     @Test
-    fun essayLengthsSupportHundredLinesToFivePages() {
+    fun essayLengthsSupportAutoAndHundredLinesToFivePages() {
+        assertEquals(KhmerEssayLength.AUTO, KhmerEssayLength.fromId(null))
+        assertEquals(KhmerEssayLength.AUTO, KhmerEssayLength.fromId("auto"))
         assertEquals(KhmerEssayLength.LINES_100, KhmerEssayLength.fromId("lines_100"))
         assertEquals(KhmerEssayLength.PAGES_5, KhmerEssayLength.fromId("pages_5"))
         assertTrue(KhmerEssayLength.LINES_100.labelKm.contains("១០០"))
         assertTrue(KhmerEssayLength.PAGES_5.labelKm.contains("៥ ទំព័រ"))
+
+        val profileKh = EssayRequestAnalyzer.analyze(
+            "សូមសរសេរតែងសេចក្ដី ១០០ បន្ទាត់ អំពីតួនាទីយុវជន",
+            SubjectCategory.LITERATURE
+        )
+        assertTrue(profileKh.isEssayRequest)
+        assertTrue(profileKh.isPureEssayOnly)
+        assertEquals(100, profileKh.requestedLines)
+        assertNull(profileKh.requestedPages)
+
+        val profilePages = EssayRequestAnalyzer.analyze(
+            "Write an essay 3 pages about Cambodian heritage",
+            SubjectCategory.ALL
+        )
+        assertTrue(profilePages.isEssayRequest)
+        assertTrue(profilePages.isPureEssayOnly)
+        assertNull(profilePages.requestedLines)
+        assertEquals(3, profilePages.requestedPages)
+    }
+
+    @Test
+    fun sanitizeApiKeyExtractsCleanGoogleKeyFromQuotesAndEnvAssignments() {
+        val sampleKey = "AIzaSyD9876543210abcdefghijklmnopQRSTU"
+        assertEquals(sampleKey, GeminiApiClient.sanitizeApiKey(sampleKey))
+        assertEquals(sampleKey, GeminiApiClient.sanitizeApiKey("  \"$sampleKey\" \n"))
+        assertEquals(sampleKey, GeminiApiClient.sanitizeApiKey("GEMINI_API_KEY=$sampleKey"))
+        assertEquals(sampleKey, GeminiApiClient.sanitizeApiKey("GEMINI_API_KEY='$sampleKey'\u200B"))
+        assertEquals("", GeminiApiClient.sanitizeApiKey("MY_GEMINI_API_KEY"))
+        assertEquals("", GeminiApiClient.sanitizeApiKey("   "))
     }
 
     @Test

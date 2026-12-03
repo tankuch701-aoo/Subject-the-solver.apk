@@ -23,6 +23,7 @@ import com.example.data.curriculum.RegionPolicy
 import com.example.data.curriculum.SlashCommandHelper
 import com.example.data.curriculum.SubjectCategory
 import com.example.data.local.AppDatabase
+import com.example.data.local.AppSecurityGuard
 import com.example.data.local.AttachmentStorage
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
@@ -66,7 +67,7 @@ data class SolverUiState(
     val selectedUiTheme: AppUiTheme = AppUiTheme.OCEAN_BLUE,
     val drawingModeEnabled: Boolean = true,
     val selectedModelId: String = GeminiModelCatalog.defaultModel.id,
-    val essayLength: KhmerEssayLength = KhmerEssayLength.STANDARD,
+    val essayLength: KhmerEssayLength = KhmerEssayLength.AUTO,
     val strings: LocalizedUiStrings = AppStrings.forLanguage("km"),
     val sortedSubjects: List<SubjectCategory> = CurriculumCatalog.sortedSubjectsForCountry(CurriculumCatalog.countries.first()),
     val activeMainTab: MainContentTab = MainContentTab.CHAT,
@@ -119,7 +120,9 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
     private val prefsRepo = PreferencesRepository(application)
     private val chatDao = AppDatabase.getInstance(application).chatDao()
-    private val geminiClient = GeminiApiClient()
+    private val geminiClient = GeminiApiClient(
+        androidIdentityProvider = { AppSecurityGuard.getPackageAndCertSha1(application) }
+    )
 
     private val _uiState = MutableStateFlow(
         SolverUiState(
@@ -712,12 +715,29 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun saveApiKey(rawKey: String) {
-        val trimmed = rawKey.trim()
+        val sanitized = GeminiApiClient.sanitizeApiKey(rawKey)
         lastLoadedModelsForKey = null
         viewModelScope.launch {
-            prefsRepo.updateCustomGeminiApiKey(trimmed)
-            verifyApiKey(trimmed)
-            refreshAvailableModels(trimmed)
+            prefsRepo.updateCustomGeminiApiKey(sanitized)
+            _uiState.update {
+                it.copy(
+                    customGeminiApiKey = sanitized,
+                    activeKeySource = geminiClient.resolveKeySource(sanitized),
+                    isApiKeyMissing = !geminiClient.hasValidApiKey(sanitized),
+                    isCheckingKey = true
+                )
+            }
+            val result = geminiClient.verifyApiKey(sanitized)
+            _uiState.update {
+                it.copy(
+                    isCheckingKey = false,
+                    keyCheckResult = result,
+                    isApiKeyMissing = !geminiClient.hasValidApiKey(sanitized)
+                )
+            }
+            if (result.isValid) {
+                refreshAvailableModels(sanitized)
+            }
         }
     }
 
@@ -727,6 +747,9 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
             prefsRepo.updateCustomGeminiApiKey("")
             _uiState.update {
                 it.copy(
+                    customGeminiApiKey = "",
+                    activeKeySource = geminiClient.resolveKeySource(""),
+                    isApiKeyMissing = !geminiClient.hasValidApiKey(""),
                     keyCheckResult = null,
                     availableLiveModels = emptyList(),
                     liveModelsError = null
@@ -736,13 +759,19 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun verifyApiKey(candidateKey: String) {
-        val effectiveCandidate = candidateKey.trim().ifEmpty { _uiState.value.customGeminiApiKey }
+        val sanitizedInput = GeminiApiClient.sanitizeApiKey(candidateKey)
+        val effectiveCandidate = sanitizedInput.ifEmpty { _uiState.value.customGeminiApiKey }
         viewModelScope.launch {
             _uiState.update { it.copy(isCheckingKey = true) }
             val result = geminiClient.verifyApiKey(effectiveCandidate)
+            if (result.isValid && sanitizedInput.isNotEmpty() && sanitizedInput != _uiState.value.customGeminiApiKey) {
+                prefsRepo.updateCustomGeminiApiKey(sanitizedInput)
+            }
             _uiState.update {
                 it.copy(
                     isCheckingKey = false,
+                    customGeminiApiKey = if (result.isValid && sanitizedInput.isNotEmpty()) sanitizedInput else it.customGeminiApiKey,
+                    activeKeySource = if (result.isValid && sanitizedInput.isNotEmpty()) geminiClient.resolveKeySource(sanitizedInput) else it.activeKeySource,
                     keyCheckResult = result,
                     isApiKeyMissing = !geminiClient.hasValidApiKey(effectiveCandidate)
                 )
