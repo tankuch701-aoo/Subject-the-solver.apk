@@ -50,19 +50,24 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -100,6 +105,7 @@ import com.example.data.ai.DiscoveredGeminiModel
 import com.example.data.ai.GeminiApiClient
 import com.example.data.ai.GeminiModelCatalog
 import com.example.data.ai.GetKeyLinkCheckResult
+import com.example.data.ai.WebSearchHost
 import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.LocalizedUiStrings
 import com.example.data.local.AppSecurityGuard
@@ -114,6 +120,7 @@ fun SettingsScreen(
     languageCode: String,
     selectedUiTheme: AppUiTheme,
     drawingModeEnabled: Boolean,
+    webSearchHost: WebSearchHost,
     selectedModelId: String,
     availableLiveModels: List<DiscoveredGeminiModel>,
     isLoadingLiveModels: Boolean,
@@ -132,6 +139,7 @@ fun SettingsScreen(
     memoryErrorMessage: String?,
     onSelectUiTheme: (AppUiTheme) -> Unit,
     onToggleDrawingMode: (Boolean) -> Unit,
+    onSelectWebSearchHost: (WebSearchHost) -> Unit,
     onSelectModel: (String) -> Unit,
     onRefreshLiveModels: () -> Unit,
     onSelectEssayLength: (KhmerEssayLength) -> Unit,
@@ -1129,6 +1137,86 @@ fun SettingsScreen(
                                 checked = autoSolveOnAttach,
                                 onCheckedChange = onToggleAutoSolve
                             )
+                        }
+                    }
+
+                    // /websearch URL dropdown: www.google.com vs google.com
+                    var webSearchMenuExpanded by remember { mutableStateOf(false) }
+                    val selectedHostLabel = if (isKhmer) webSearchHost.labelKm else webSearchHost.labelEn
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.webSearchHostTitle,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                                    )
+                                    Text(
+                                        text = strings.webSearchHostSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            ExposedDropdownMenuBox(
+                                expanded = webSearchMenuExpanded,
+                                onExpandedChange = { webSearchMenuExpanded = !webSearchMenuExpanded },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                OutlinedTextField(
+                                    value = selectedHostLabel,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    singleLine = true,
+                                    label = { Text(strings.webSearchHostDropdownLabel) },
+                                    trailingIcon = {
+                                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = webSearchMenuExpanded)
+                                    },
+                                    colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                        .fillMaxWidth()
+                                        .testTag("web_search_host_dropdown")
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = webSearchMenuExpanded,
+                                    onDismissRequest = { webSearchMenuExpanded = false }
+                                ) {
+                                    WebSearchHost.entries.forEach { option ->
+                                        val optionLabel = if (isKhmer) option.labelKm else option.labelEn
+                                        DropdownMenuItem(
+                                            text = { Text(optionLabel) },
+                                            onClick = {
+                                                onSelectWebSearchHost(option)
+                                                webSearchMenuExpanded = false
+                                            },
+                                            modifier = Modifier.testTag("web_search_host_option_${option.host}")
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 

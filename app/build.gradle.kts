@@ -13,8 +13,8 @@ android {
     applicationId = "com.aistudio.homeworksolver.khmrxz"
     minSdk = 24
     targetSdk = 36
-    versionCode = 12
-    versionName = "1.6.1"
+    versionCode = 14
+    versionName = "1.7.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

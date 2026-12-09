@@ -39,9 +39,9 @@ fun SlashCommandPluginMenu(
     if (commands.isEmpty()) return
 
     val headerTitle = if (isKhmer) {
-        "Plugin កម្រិតថ្នាក់ & /custom:(មុខវិជ្ជា)"
+        "Plugin កម្រិតថ្នាក់, /websearch (សិល្បៈ) & /custom"
     } else {
-        "Slash Plugin • Level & /custom:(subject)"
+        "Slash Plugin • /websearch (Art), Level & /custom"
     }
 
     Surface(
@@ -107,10 +107,10 @@ fun SlashCommandPluginMenu(
                     Surface(
                         onClick = { onSelectCommand(item) },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (item.isCustomTemplate) {
-                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        color = when {
+                            item.isWebSearchPlugin -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.68f)
+                            item.isCustomTemplate -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+                            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -124,20 +124,20 @@ fun SlashCommandPluginMenu(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Surface(
-                                color = if (item.isCustomTemplate) {
-                                    MaterialTheme.colorScheme.tertiary
-                                } else {
-                                    MaterialTheme.colorScheme.primaryContainer
+                                color = when {
+                                    item.isWebSearchPlugin -> MaterialTheme.colorScheme.secondary
+                                    item.isCustomTemplate -> MaterialTheme.colorScheme.tertiary
+                                    else -> MaterialTheme.colorScheme.primaryContainer
                                 },
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
                                     text = item.badge,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (item.isCustomTemplate) {
-                                        MaterialTheme.colorScheme.onTertiary
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = when {
+                                        item.isWebSearchPlugin -> MaterialTheme.colorScheme.onSecondary
+                                        item.isCustomTemplate -> MaterialTheme.colorScheme.onTertiary
+                                        else -> MaterialTheme.colorScheme.onPrimaryContainer
                                     },
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )

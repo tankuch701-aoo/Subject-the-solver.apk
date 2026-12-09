@@ -1,8 +1,13 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -171,6 +177,161 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            var activeSpeechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+
+            DisposableEffect(Unit) {
+                onDispose {
+                    runCatching {
+                        activeSpeechRecognizer?.cancel()
+                        activeSpeechRecognizer?.destroy()
+                    }
+                    activeSpeechRecognizer = null
+                }
+            }
+
+            val voiceIntentLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                viewModel.setVoiceListening(false)
+                if (result.resultCode == Activity.RESULT_OK) {
+                    val spoken = result.data
+                        ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                        ?.firstOrNull()
+                    if (!spoken.isNullOrBlank()) {
+                        viewModel.onVoiceTranscript(spoken)
+                    }
+                }
+            }
+
+            fun resolveVoiceLocaleTag(langCode: String): String = when (langCode.lowercase()) {
+                "km" -> "km-KH"
+                "fr" -> "fr-FR"
+                "ja" -> "ja-JP"
+                "ko" -> "ko-KR"
+                "zh" -> "zh-CN"
+                "vi" -> "vi-VN"
+                "es" -> "es-ES"
+                else -> "en-US"
+            }
+
+            fun launchSpeechRecognitionNow() {
+                if (uiState.isListeningVoice) {
+                    runCatching { activeSpeechRecognizer?.stopListening() }
+                    viewModel.setVoiceListening(false)
+                    return
+                }
+                val localeTag = resolveVoiceLocaleTag(uiState.languageCode)
+                val recognizerIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                    )
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, uiState.strings.voiceListeningLabel)
+                }
+
+                if (SpeechRecognizer.isRecognitionAvailable(context)) {
+                    runCatching {
+                        activeSpeechRecognizer?.destroy()
+                        val sr = SpeechRecognizer.createSpeechRecognizer(context)
+                        sr.setRecognitionListener(object : RecognitionListener {
+                            override fun onReadyForSpeech(params: Bundle?) {
+                                viewModel.setVoiceListening(true)
+                            }
+                            override fun onBeginningOfSpeech() {}
+                            override fun onRmsChanged(rmsdB: Float) {}
+                            override fun onBufferReceived(buffer: ByteArray?) {}
+                            override fun onEndOfSpeech() {}
+                            override fun onError(error: Int) {
+                                viewModel.setVoiceListening(false)
+                                if (error != SpeechRecognizer.ERROR_CLIENT &&
+                                    error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT &&
+                                    error != SpeechRecognizer.ERROR_NO_MATCH
+                                ) {
+                                    runCatching { voiceIntentLauncher.launch(recognizerIntent) }
+                                        .onFailure {
+                                            Toast.makeText(
+                                                context,
+                                                uiState.strings.voiceUnavailableNotice,
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                }
+                            }
+                            override fun onResults(results: Bundle?) {
+                                viewModel.setVoiceListening(false)
+                                val spoken = results
+                                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                    ?.firstOrNull()
+                                if (!spoken.isNullOrBlank()) {
+                                    viewModel.onVoiceTranscript(spoken)
+                                }
+                            }
+                            override fun onPartialResults(partialResults: Bundle?) {}
+                            override fun onEvent(eventType: Int, params: Bundle?) {}
+                        })
+                        activeSpeechRecognizer = sr
+                        viewModel.setVoiceListening(true)
+                        sr.startListening(recognizerIntent)
+                    }.onFailure {
+                        viewModel.setVoiceListening(false)
+                        runCatching { voiceIntentLauncher.launch(recognizerIntent) }
+                            .onFailure {
+                                Toast.makeText(
+                                    context,
+                                    uiState.strings.voiceUnavailableNotice,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                    }
+                } else {
+                    runCatching {
+                        viewModel.setVoiceListening(true)
+                        voiceIntentLauncher.launch(recognizerIntent)
+                    }.onFailure {
+                        viewModel.setVoiceListening(false)
+                        Toast.makeText(
+                            context,
+                            uiState.strings.voiceUnavailableNotice,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+
+            val recordAudioPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) {
+                    launchSpeechRecognitionNow()
+                } else {
+                    viewModel.setVoiceListening(false)
+                    Toast.makeText(
+                        context,
+                        uiState.strings.micPermissionNeeded,
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+
+            fun onVoiceButtonPressed() {
+                if (uiState.isListeningVoice) {
+                    runCatching { activeSpeechRecognizer?.stopListening() }
+                    viewModel.setVoiceListening(false)
+                    return
+                }
+                val hasMic = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+                if (hasMic) {
+                    launchSpeechRecognitionNow()
+                } else {
+                    recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+
             HomeworkSolverTheme(selectedTheme = uiState.selectedUiTheme) {
                 when {
                     !uiState.isAuthLoaded -> {
@@ -238,6 +399,7 @@ class MainActivity : ComponentActivity() {
                             onToggleAutoSolve = viewModel::setAutoSolveOnAttach,
                             onUiThemeSelected = viewModel::selectUiTheme,
                             onToggleDrawingMode = viewModel::setDrawingModeEnabled,
+                            onWebSearchHostSelected = viewModel::selectWebSearchHost,
                             onClearAttachment = viewModel::clearPendingAttachment,
                             onTakePhotoClick = { launchCameraFor(CameraCaptureTarget.CHAT) },
                             onChoosePhotoClick = {
@@ -309,7 +471,13 @@ class MainActivity : ComponentActivity() {
                             onSignOutAccount = viewModel::signOutLocalAccount,
                             onClearAuthError = viewModel::clearAuthError,
                             onDismissTutorial = viewModel::dismissTutorial,
-                            onReopenTutorial = viewModel::reopenTutorial
+                            onReopenTutorial = viewModel::reopenTutorial,
+                            onVoiceRecordClick = ::onVoiceButtonPressed,
+                            onStopGenerating = viewModel::stopGenerating,
+                            onEditUserMessage = viewModel::startEditingUserMessage,
+                            onCancelEditMessage = viewModel::cancelEditingUserMessage,
+                            onToggleSpeechMode = viewModel::toggleSpeechMode,
+                            onToggleSpeakMessage = viewModel::toggleSpeakMessage
                         )
                     }
                 }

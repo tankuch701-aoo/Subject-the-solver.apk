@@ -1,19 +1,25 @@
 package com.example.data.curriculum
 
+import com.example.data.ai.ArtDifficulty
+
 data class SlashCommandItem(
     val id: String,
     val insertText: String,
     val label: String,
     val description: String,
     val badge: String,
-    val isCustomTemplate: Boolean = false
+    val isCustomTemplate: Boolean = false,
+    val isWebSearchPlugin: Boolean = false
 )
 
 data class ParsedSlashCommands(
     val cleanPrompt: String,
     val levelLabel: String?,
     val inferredGradeLevel: GradeLevel?,
-    val customSubject: String?
+    val customSubject: String?,
+    val isWebSearchCommand: Boolean = false,
+    val webSearchQuery: String = "",
+    val webSearchDifficulty: ArtDifficulty = ArtDifficulty.AUTO
 )
 
 object SlashCommandHelper {
@@ -41,13 +47,70 @@ object SlashCommandHelper {
 
     fun buildCommandsForContext(
         country: CountryCurriculum,
-        languageCode: String
+        languageCode: String,
+        selectedSubject: SubjectCategory = SubjectCategory.ALL
     ): List<SlashCommandItem> {
         val isKhmer = country.countryCode.equals("KH", ignoreCase = true) ||
             languageCode.equals("km", ignoreCase = true)
 
+        val items = mutableListOf<SlashCommandItem>()
+
+        // /websearch plugin is available strictly on Art subject (other subjects coming in next update)
+        if (selectedSubject == SubjectCategory.ART) {
+            if (isKhmer) {
+                items += SlashCommandItem(
+                    id = "art_websearch_easy",
+                    insertText = "/websearch យកស្រួលគូរ ",
+                    label = "/websearch យកស្រួលគូរ",
+                    description = "ស្វែងរករូបភាពពី Google (ប្រភេទស្រួលគូរ) ដើម្បីមើលគំរូគូរដោយខ្លួនឯង",
+                    badge = "ស្រួលគូរ",
+                    isWebSearchPlugin = true
+                )
+                items += SlashCommandItem(
+                    id = "art_websearch_hard",
+                    insertText = "/websearch យកពិបាកគូរ ",
+                    label = "/websearch យកពិបាកគូរ",
+                    description = "ស្វែងរករូបភាពពី Google (ប្រភេទពិបាកគូរ ឬត្រូវការពេលយូរ)",
+                    badge = "ពិបាកគូរ",
+                    isWebSearchPlugin = true
+                )
+                items += SlashCommandItem(
+                    id = "art_websearch_any",
+                    insertText = "/websearch ",
+                    label = "/websearch (រូបភាពគំនូរ)",
+                    description = "ស្វែងរករូបភាពគំរូសិល្បៈណាមួយនៅលើ www.google.com",
+                    badge = "Google",
+                    isWebSearchPlugin = true
+                )
+            } else {
+                items += SlashCommandItem(
+                    id = "art_websearch_easy",
+                    insertText = "/websearch easy draw ",
+                    label = "/websearch easy draw",
+                    description = "Search www.google.com for an easy drawing reference picture",
+                    badge = "Easy",
+                    isWebSearchPlugin = true
+                )
+                items += SlashCommandItem(
+                    id = "art_websearch_hard",
+                    insertText = "/websearch hard draw ",
+                    label = "/websearch hard draw",
+                    description = "Search www.google.com for a detailed, long-time art picture to draw",
+                    badge = "Hard",
+                    isWebSearchPlugin = true
+                )
+                items += SlashCommandItem(
+                    id = "art_websearch_any",
+                    insertText = "/websearch ",
+                    label = "/websearch (any art picture)",
+                    description = "Search any reference picture on www.google.com for Art",
+                    badge = "Google",
+                    isWebSearchPlugin = true
+                )
+            }
+        }
+
         if (isKhmer) {
-            val items = mutableListOf<SlashCommandItem>()
             // Prioritize key Cambodian national exam grades first for fast 1-tap access
             items += SlashCommandItem(
                 id = "kh_g12",
@@ -96,7 +159,6 @@ object SlashCommandHelper {
             return items
         }
 
-        val items = mutableListOf<SlashCommandItem>()
         items += SlashCommandItem(
             id = "global_custom",
             insertText = "/custom:(",
@@ -131,7 +193,7 @@ object SlashCommandHelper {
 
     /**
      * Returns the active trailing '/' token when the user is typing a slash command,
-     * e.g. "/", "/12", "/ថ្ន", "/lev", "/custom". Returns null once a command is finished.
+     * e.g. "/", "/12", "/ថ្ន", "/lev", "/custom", "/websearch". Returns null once finished.
      */
     fun extractActiveSlashQuery(inputText: String): String? {
         if (inputText.isEmpty()) return null
@@ -186,6 +248,16 @@ object SlashCommandHelper {
         var customSubject: String? = null
         var levelLabel: String? = null
         var inferredGrade: GradeLevel? = null
+        var isWebSearch = false
+        var webSearchDifficulty = ArtDifficulty.AUTO
+
+        // Parse /websearch plugin command
+        val webSearchRegex = Regex("""(?:^|\s)/websearch\b""", RegexOption.IGNORE_CASE)
+        val wsMatch = webSearchRegex.find(remaining)
+        if (wsMatch != null) {
+            isWebSearch = true
+            remaining = remaining.removeRange(wsMatch.range).trim()
+        }
 
         // Parse /custom:(Subject) or /custom:Subject
         val customParenRegex = Regex("""/custom:\s*\(([^)]+)\)""", RegexOption.IGNORE_CASE)
@@ -244,12 +316,43 @@ object SlashCommandHelper {
             }
         }
 
+        var webQuery = remaining.replace(Regex("""\s{2,}"""), " ").trim()
+        if (isWebSearch) {
+            val lower = webQuery.lowercase()
+            val hardTriggers = listOf(
+                "យកពិបាកគូរ", "ពិបាកគូរ", "គូរយូរ", "ស្មុគស្មាញ",
+                "hard draw", "hard to draw", "long time to draw", "detailed draw", "complex", "hard"
+            )
+            val easyTriggers = listOf(
+                "យកស្រួលគូរ", "ស្រួលគូរ", "ងាយគូរ",
+                "easy draw", "easy to draw", "simple draw", "beginner", "easy"
+            )
+            when {
+                hardTriggers.any { lower.contains(it) } -> {
+                    webSearchDifficulty = ArtDifficulty.HARD
+                    hardTriggers.forEach { t ->
+                        webQuery = webQuery.replace(Regex(Regex.escape(t), RegexOption.IGNORE_CASE), " ")
+                    }
+                }
+                easyTriggers.any { lower.contains(it) } -> {
+                    webSearchDifficulty = ArtDifficulty.EASY
+                    easyTriggers.forEach { t ->
+                        webQuery = webQuery.replace(Regex(Regex.escape(t), RegexOption.IGNORE_CASE), " ")
+                    }
+                }
+            }
+            webQuery = webQuery.replace(Regex("""\s{2,}"""), " ").trim()
+        }
+
         val cleanPrompt = remaining.replace(Regex("""\s{2,}"""), " ").trim()
         return ParsedSlashCommands(
             cleanPrompt = cleanPrompt.ifEmpty { rawInput.trim() },
             levelLabel = levelLabel,
             inferredGradeLevel = inferredGrade,
-            customSubject = customSubject
+            customSubject = customSubject,
+            isWebSearchCommand = isWebSearch,
+            webSearchQuery = webQuery,
+            webSearchDifficulty = webSearchDifficulty
         )
     }
 

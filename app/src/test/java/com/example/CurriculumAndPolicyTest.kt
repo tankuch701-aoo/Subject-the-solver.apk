@@ -1,7 +1,13 @@
 package com.example
 
+import com.example.data.ai.ArtDifficulty
 import com.example.data.ai.GeminiApiClient
 import com.example.data.ai.GeminiModelCatalog
+import com.example.data.ai.GoogleArtImageSearcher
+import com.example.data.ai.JarvisVoiceSpeaker
+import com.example.data.ai.WebSearchHost
+import com.example.data.ai.WebSearchImageData
+import com.example.data.ai.WebSearchImageParser
 import com.example.data.curriculum.AppStrings
 import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.curriculum.EssayRequestAnalyzer
@@ -301,5 +307,93 @@ class CurriculumAndPolicyTest {
         assertEquals(GradeLevel.PRIMARY, parsedGlobal.inferredGradeLevel)
         assertEquals("Level 1 (Grade 1)", parsedGlobal.levelLabel)
         assertEquals("5 + 7 = ?", parsedGlobal.cleanPrompt)
+    }
+
+    @Test
+    fun webSearchPluginIsRestrictedToArtSubjectAndParsesKhmerAndEnglishDifficulty() {
+        val kh = CurriculumCatalog.findCountryByCode("KH")!!
+        val artCommandsKh = SlashCommandHelper.buildCommandsForContext(kh, "km", SubjectCategory.ART)
+        assertTrue(artCommandsKh.any { it.isWebSearchPlugin && it.label.contains("/websearch") })
+        assertTrue(artCommandsKh.any { it.insertText.contains("យកស្រួលគូរ") })
+        assertTrue(artCommandsKh.any { it.insertText.contains("យកពិបាកគូរ") })
+
+        val mathCommandsKh = SlashCommandHelper.buildCommandsForContext(kh, "km", SubjectCategory.MATHEMATICS_ALGEBRA)
+        assertFalse(mathCommandsKh.any { it.isWebSearchPlugin })
+
+        val litCommandsEn = SlashCommandHelper.buildCommandsForContext(kh, "en", SubjectCategory.LITERATURE)
+        assertFalse(litCommandsEn.any { it.isWebSearchPlugin })
+
+        val parsedEasyKh = SlashCommandHelper.parseSlashCommands("/websearch យកស្រួលគូរ ផ្កាឈូក")
+        assertTrue(parsedEasyKh.isWebSearchCommand)
+        assertEquals(ArtDifficulty.EASY, parsedEasyKh.webSearchDifficulty)
+        assertTrue(parsedEasyKh.webSearchQuery.contains("ផ្កាឈូក"))
+
+        val parsedHardKh = SlashCommandHelper.parseSlashCommands("/websearch យកពិបាកគូរ ប្រាសាទអង្គរវត្ត")
+        assertTrue(parsedHardKh.isWebSearchCommand)
+        assertEquals(ArtDifficulty.HARD, parsedHardKh.webSearchDifficulty)
+        assertTrue(parsedHardKh.webSearchQuery.contains("ប្រាសាទអង្គរវត្ត"))
+
+        val parsedHardEn = SlashCommandHelper.parseSlashCommands("/websearch hard draw dragon")
+        assertTrue(parsedHardEn.isWebSearchCommand)
+        assertEquals(ArtDifficulty.HARD, parsedHardEn.webSearchDifficulty)
+        assertEquals("dragon", parsedHardEn.webSearchQuery)
+
+        val parsedEasyEn = SlashCommandHelper.parseSlashCommands("/websearch easy draw cute cat")
+        assertTrue(parsedEasyEn.isWebSearchCommand)
+        assertEquals(ArtDifficulty.EASY, parsedEasyEn.webSearchDifficulty)
+        assertEquals("cute cat", parsedEasyEn.webSearchQuery)
+    }
+
+    @Test
+    fun googleArtSearcherExtractsSafeUrlsAndJarvisSanitizerCleansBlocks() {
+        val sampleHtml = """
+            <img src="https://example.org/drawings/easy-lotus.jpg" />
+            <a href="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcAbCdEf123">thumb</a>
+            <img src="https://thailand-art.example/bad.png" />
+        """.trimIndent()
+        val urls = GoogleArtImageSearcher.extractCandidateImageUrlsFromHtml(sampleHtml)
+        assertTrue(urls.contains("https://example.org/drawings/easy-lotus.jpg"))
+        assertTrue(urls.any { it.contains("gstatic.com/images") })
+        assertFalse(urls.any { it.contains("thailand", ignoreCase = true) })
+
+        val block = WebSearchImageParser.formatBlock(
+            WebSearchImageData(
+                imageUrl = "https://example.org/lotus.png",
+                localPath = "/tmp/lotus.png",
+                query = "lotus",
+                difficultyId = "easy",
+                difficultyLabel = "Easy Draw",
+                sourceLabel = "www.google.com"
+            )
+        )
+        val rawAssistant = "$block\n\n១. ចាប់ផ្តើមគូររង្វង់កណ្ដាលជាមុនសិន"
+        val parsed = WebSearchImageParser.parse(rawAssistant)
+        assertNotNull(parsed.imageCard)
+        assertEquals("easy", parsed.imageCard?.difficultyId)
+        assertEquals("www.google.com", parsed.imageCard?.sourceLabel)
+        assertEquals("១. ចាប់ផ្តើមគូររង្វង់កណ្ដាលជាមុនសិន", parsed.textWithoutCard)
+
+        val speechClean = JarvisVoiceSpeaker.sanitizeForSpeech(rawAssistant)
+        assertFalse(speechClean.contains("WEBSEARCH_IMAGE"))
+        assertTrue(speechClean.contains("ចាប់ផ្តើមគូរ"))
+    }
+
+    @Test
+    fun webSearchHostSupportsWwwGoogleComAndDirectGoogleComDropdownOptions() {
+        assertEquals(2, WebSearchHost.entries.size)
+        assertEquals(WebSearchHost.WWW_GOOGLE_COM, WebSearchHost.fromHost(null))
+        assertEquals(WebSearchHost.WWW_GOOGLE_COM, WebSearchHost.fromHost("www.google.com"))
+        assertEquals(WebSearchHost.GOOGLE_COM, WebSearchHost.fromHost("google.com"))
+        assertEquals(WebSearchHost.GOOGLE_COM, WebSearchHost.fromHost("https://google.com/"))
+        assertEquals(WebSearchHost.WWW_GOOGLE_COM, WebSearchHost.fromHost("unknown-host"))
+        assertEquals("https://www.google.com", WebSearchHost.WWW_GOOGLE_COM.baseUrl)
+        assertEquals("https://google.com", WebSearchHost.GOOGLE_COM.baseUrl)
+
+        val kmStrings = AppStrings.forLanguage("km")
+        val enStrings = AppStrings.forLanguage("en")
+        assertTrue(kmStrings.webSearchHostTitle.isNotBlank())
+        assertTrue(kmStrings.webSearchHostSubtitle.contains("google.com"))
+        assertTrue(enStrings.webSearchHostTitle.isNotBlank())
+        assertTrue(enStrings.webSearchHostDropdownLabel.isNotBlank())
     }
 }

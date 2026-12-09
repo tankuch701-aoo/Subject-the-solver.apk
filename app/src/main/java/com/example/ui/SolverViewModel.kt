@@ -12,7 +12,10 @@ import com.example.data.ai.DiscoveredGeminiModel
 import com.example.data.ai.GeminiApiClient
 import com.example.data.ai.GeminiModelCatalog
 import com.example.data.ai.GetKeyLinkCheckResult
+import com.example.data.ai.GoogleArtImageSearcher
+import com.example.data.ai.JarvisVoiceSpeaker
 import com.example.data.ai.MissingGeminiApiKeyException
+import com.example.data.ai.WebSearchHost
 import com.example.data.curriculum.AppStrings
 import com.example.data.curriculum.CountryCurriculum
 import com.example.data.curriculum.CurriculumCatalog
@@ -66,6 +69,7 @@ data class SolverUiState(
     val autoSolveOnAttach: Boolean = true,
     val selectedUiTheme: AppUiTheme = AppUiTheme.OCEAN_BLUE,
     val drawingModeEnabled: Boolean = true,
+    val webSearchHost: WebSearchHost = WebSearchHost.WWW_GOOGLE_COM,
     val selectedModelId: String = GeminiModelCatalog.defaultModel.id,
     val essayLength: KhmerEssayLength = KhmerEssayLength.AUTO,
     val strings: LocalizedUiStrings = AppStrings.forLanguage("km"),
@@ -113,7 +117,14 @@ data class SolverUiState(
     val isGeneratingPost: Boolean = false,
     val createStatusMessage: String? = null,
     val createErrorMessage: String? = null,
-    val onlineListNotice: String? = null
+    val onlineListNotice: String? = null,
+    // Voice input, Edit-and-replace & Jarvis Speech Mode (v1.7)
+    val isListeningVoice: Boolean = false,
+    val editingMessageId: Long? = null,
+    val editingSessionId: Long? = null,
+    val isSpeechModeEnabled: Boolean = false,
+    val isJarvisSpeaking: Boolean = false,
+    val speakingMessageId: Long? = null
 )
 
 class SolverViewModel(application: Application) : AndroidViewModel(application) {
@@ -123,6 +134,23 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
     private val geminiClient = GeminiApiClient(
         androidIdentityProvider = { AppSecurityGuard.getPackageAndCertSha1(application) }
     )
+    private val googleSearcher = GoogleArtImageSearcher(application)
+    private val jarvisSpeaker = JarvisVoiceSpeaker(
+        context = application,
+        mainScope = viewModelScope
+    ) { isSpeaking, msgId ->
+        _uiState.update {
+            it.copy(
+                isJarvisSpeaking = isSpeaking,
+                speakingMessageId = msgId
+            )
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        jarvisSpeaker.shutdown()
+    }
 
     private val _uiState = MutableStateFlow(
         SolverUiState(
@@ -190,6 +218,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         autoSolveOnAttach = prefs.autoSolveOnAttach,
                         selectedUiTheme = prefs.selectedUiTheme,
                         drawingModeEnabled = prefs.drawingModeEnabled,
+                        webSearchHost = prefs.webSearchHost,
                         selectedModelId = prefs.selectedModelId,
                         essayLength = prefs.essayLength,
                         strings = AppStrings.forLanguage(prefs.languageCode),
@@ -956,6 +985,13 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun selectWebSearchHost(host: WebSearchHost) {
+        _uiState.update { it.copy(webSearchHost = host) }
+        viewModelScope.launch {
+            prefsRepo.updateWebSearchHost(host)
+        }
+    }
+
     fun triggerThailandBlockedNotice() {
         _uiState.update { it.copy(thailandBlockedNotice = true) }
     }
@@ -974,6 +1010,8 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
     fun startNewSession() {
         activeGenerationJob?.cancel()
+        activeGenerationJob = null
+        jarvisSpeaker.stop()
         _activeSessionId.value = null
         _uiState.update {
             it.copy(
@@ -981,6 +1019,8 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 isGenerating = false,
                 streamingText = "",
                 pendingAttachment = null,
+                editingMessageId = null,
+                editingSessionId = null,
                 errorNotice = null
             )
         }
@@ -988,6 +1028,8 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openSession(sessionId: Long) {
         activeGenerationJob?.cancel()
+        activeGenerationJob = null
+        jarvisSpeaker.stop()
         _activeSessionId.value = sessionId
         _uiState.update {
             it.copy(
@@ -996,6 +1038,8 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 isGenerating = false,
                 streamingText = "",
                 pendingAttachment = null,
+                editingMessageId = null,
+                editingSessionId = null,
                 errorNotice = null
             )
         }
@@ -1007,6 +1051,134 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
             if (_activeSessionId.value == sessionId) {
                 startNewSession()
             }
+        }
+    }
+
+    fun setVoiceListening(listening: Boolean) {
+        _uiState.update { it.copy(isListeningVoice = listening) }
+    }
+
+    fun onVoiceTranscript(spokenText: String) {
+        val clean = spokenText.trim()
+        if (clean.isEmpty()) return
+        _uiState.update { state ->
+            val current = state.inputText
+            val merged = when {
+                current.isBlank() -> clean
+                current.endsWith(" ") || current.endsWith("\n") -> "$current$clean"
+                else -> "$current $clean"
+            }
+            state.copy(inputText = merged, errorNotice = null)
+        }
+    }
+
+    fun stopGenerating() {
+        val state = _uiState.value
+        if (!state.isGenerating && activeGenerationJob == null) return
+        val currentSession = _activeSessionId.value
+        val partialText = state.streamingText.trim()
+        val searchingPrefix = state.strings.webSearchSearchingNotice.trim()
+        activeGenerationJob?.cancel()
+        activeGenerationJob = null
+        _uiState.update {
+            it.copy(
+                isGenerating = false,
+                streamingText = ""
+            )
+        }
+        if (currentSession != null && partialText.length > 24 && partialText != searchingPrefix) {
+            viewModelScope.launch {
+                chatDao.insertMessage(
+                    ChatMessageEntity(
+                        sessionId = currentSession,
+                        role = "assistant",
+                        text = "$partialText\n\n(${state.strings.stoppedByUserLabel})",
+                        curriculumBadge = state.strings.stoppedByUserLabel
+                    )
+                )
+            }
+        }
+    }
+
+    fun startEditingUserMessage(message: ChatMessageEntity) {
+        if (message.role != "user") return
+        if (_uiState.value.isGenerating) {
+            stopGenerating()
+        }
+        val restoredAttachment = message.attachmentPath?.let { path ->
+            val file = File(path)
+            if (file.exists()) {
+                val mime = message.attachmentMimeType ?: "image/jpeg"
+                PreparedAttachment(
+                    localPath = file.absolutePath,
+                    mimeType = mime,
+                    displayName = message.attachmentName ?: file.name,
+                    isImage = mime.startsWith("image/"),
+                    sizeBytes = file.length()
+                )
+            } else {
+                null
+            }
+        }
+        _uiState.update {
+            it.copy(
+                activeMainTab = MainContentTab.CHAT,
+                editingMessageId = message.id,
+                editingSessionId = message.sessionId,
+                inputText = message.text,
+                pendingAttachment = restoredAttachment,
+                errorNotice = null
+            )
+        }
+    }
+
+    fun cancelEditingUserMessage() {
+        _uiState.update {
+            it.copy(
+                editingMessageId = null,
+                editingSessionId = null,
+                inputText = "",
+                pendingAttachment = null
+            )
+        }
+    }
+
+    fun toggleSpeechMode() {
+        val state = _uiState.value
+        if (state.isSpeechModeEnabled || state.isJarvisSpeaking) {
+            jarvisSpeaker.stop()
+            _uiState.update {
+                it.copy(
+                    isSpeechModeEnabled = false,
+                    isJarvisSpeaking = false,
+                    speakingMessageId = null
+                )
+            }
+        } else {
+            _uiState.update { it.copy(isSpeechModeEnabled = true) }
+            val latestSolved = messages.value.lastOrNull {
+                it.role == "assistant" && !it.isError && it.text.isNotBlank()
+            }
+            if (latestSolved != null) {
+                jarvisSpeaker.speakSolution(latestSolved.id, latestSolved.text, state.languageCode)
+            }
+        }
+    }
+
+    fun toggleSpeakMessage(message: ChatMessageEntity) {
+        val state = _uiState.value
+        if (state.isJarvisSpeaking && state.speakingMessageId == message.id) {
+            jarvisSpeaker.stop()
+            _uiState.update {
+                it.copy(
+                    isSpeechModeEnabled = false,
+                    isJarvisSpeaking = false,
+                    speakingMessageId = null
+                )
+            }
+        } else {
+            _uiState.update { it.copy(isSpeechModeEnabled = true) }
+            jarvisSpeaker.speakSolution(message.id, message.text, state.languageCode)
         }
     }
 
@@ -1078,13 +1250,18 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
         val activeGrade = parsedCommand.inferredGradeLevel ?: state.gradeLevel
         val safeCustomSubject = parsedCommand.customSubject
+        val editMsgId = state.editingMessageId
+        val editSessId = state.editingSessionId
 
         // NOTE: Never reset state.selectedSubject on send — it remains active inside the chat box!
+        jarvisSpeaker.stop()
         activeGenerationJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     inputText = if (overridePrompt == null) "" else it.inputText,
                     pendingAttachment = null,
+                    editingMessageId = null,
+                    editingSessionId = null,
                     isGenerating = true,
                     streamingText = "",
                     errorNotice = null
@@ -1092,6 +1269,17 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             try {
+                if (editMsgId != null && editSessId != null) {
+                    chatDao.deleteMessagesFromId(editSessId, editMsgId)
+                    _activeSessionId.value = editSessId
+                    _uiState.update { it.copy(activeSessionId = editSessId) }
+                    val remaining = chatDao.getMessagesForSessionOnce(editSessId)
+                    if (remaining.isEmpty()) {
+                        val updatedTitle = effectivePrompt.replace("\n", " ").take(48).ifBlank { "Homework Exercise" }
+                        chatDao.updateSessionTitle(editSessId, updatedTitle, System.currentTimeMillis())
+                    }
+                }
+
                 val sessionId = ensureSession(effectivePrompt, state)
                 val history = chatDao.getMessagesForSessionOnce(sessionId)
                 val allMemories = chatDao.getAllLessonMemoriesOnce()
@@ -1117,6 +1305,82 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 val subjectTitle = safeCustomSubject
                     ?: (state.strings.subjectNames[state.selectedSubject] ?: state.selectedSubject.name)
                 val levelSuffix = parsedCommand.levelLabel?.let { " • $it" }.orEmpty()
+
+                if (parsedCommand.isWebSearchCommand) {
+                    if (state.selectedSubject != SubjectCategory.ART) {
+                        val noticeText = state.strings.webSearchArtOnlyNotice
+                        val noticeId = chatDao.insertMessage(
+                            ChatMessageEntity(
+                                sessionId = sessionId,
+                                role = "assistant",
+                                text = noticeText,
+                                curriculumBadge = "${state.country.flagEmoji} $countryName • /websearch"
+                            )
+                        )
+                        chatDao.touchSession(sessionId, System.currentTimeMillis())
+                        _uiState.update { it.copy(isGenerating = false, streamingText = "") }
+                        if (_uiState.value.isSpeechModeEnabled) {
+                            jarvisSpeaker.speakSolution(noticeId, noticeText, state.languageCode)
+                        }
+                        return@launch
+                    }
+
+                    _uiState.update {
+                        it.copy(
+                            streamingText = state.strings.webSearchSearchingNotice
+                                .replace("www.google.com", state.webSearchHost.host)
+                        )
+                    }
+                    val isKhmerCtx = state.languageCode.equals("km", ignoreCase = true) ||
+                        state.country.countryCode.equals("KH", ignoreCase = true)
+                    val searchRes = googleSearcher.searchAndSelectReferenceImage(
+                        rawQuery = parsedCommand.webSearchQuery,
+                        difficulty = parsedCommand.webSearchDifficulty,
+                        isKhmer = isKhmerCtx,
+                        customApiKey = state.customGeminiApiKey,
+                        geminiClient = geminiClient,
+                        searchHost = state.webSearchHost
+                    )
+                    val candidate = searchRes.getOrElse { err ->
+                        throw err
+                    }
+                    var webGuideText = ""
+                    var usedModel = state.selectedModelId
+                    geminiClient.streamArtWebSearchGuide(
+                        customApiKey = state.customGeminiApiKey,
+                        modelId = state.selectedModelId,
+                        discoveredModelIds = state.availableLiveModels.map { it.id },
+                        candidateImage = candidate,
+                        topicQuery = parsedCommand.webSearchQuery,
+                        difficulty = parsedCommand.webSearchDifficulty,
+                        languageCode = state.languageCode,
+                        country = state.country,
+                        searchHost = state.webSearchHost
+                    ).collect { update ->
+                        webGuideText = update.text
+                        usedModel = update.usedModelId
+                        _uiState.update { it.copy(streamingText = update.text) }
+                    }
+
+                    if (webGuideText.isNotBlank()) {
+                        val badge = "${state.country.flagEmoji} $countryName • $subjectTitle • /websearch (${state.webSearchHost.host}) • $usedModel"
+                        val insertedId = chatDao.insertMessage(
+                            ChatMessageEntity(
+                                sessionId = sessionId,
+                                role = "assistant",
+                                text = webGuideText,
+                                curriculumBadge = badge
+                            )
+                        )
+                        chatDao.touchSession(sessionId, System.currentTimeMillis())
+                        if (_uiState.value.isSpeechModeEnabled) {
+                            jarvisSpeaker.speakSolution(insertedId, webGuideText, state.languageCode)
+                        }
+                    }
+                    _uiState.update { it.copy(isGenerating = false, streamingText = "") }
+                    return@launch
+                }
+
                 var finalText = ""
                 var resolvedModelUsed = state.selectedModelId
                 geminiClient.streamSolveProblem(
@@ -1146,7 +1410,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
                 val actualBadge = "${state.country.flagEmoji} $countryName • $subjectTitle$levelSuffix • $resolvedModelUsed"
                 if (finalText.isNotBlank()) {
-                    chatDao.insertMessage(
+                    val insertedId = chatDao.insertMessage(
                         ChatMessageEntity(
                             sessionId = sessionId,
                             role = "assistant",
@@ -1155,6 +1419,9 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     )
                     chatDao.touchSession(sessionId, System.currentTimeMillis())
+                    if (_uiState.value.isSpeechModeEnabled) {
+                        jarvisSpeaker.speakSolution(insertedId, finalText, state.languageCode)
+                    }
                 }
 
                 _uiState.update {

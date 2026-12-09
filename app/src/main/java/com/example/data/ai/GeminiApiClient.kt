@@ -486,6 +486,133 @@ class GeminiApiClient(
         }
     }.flowOn(Dispatchers.IO)
 
+    fun streamArtWebSearchGuide(
+        customApiKey: String,
+        modelId: String,
+        discoveredModelIds: List<String> = emptyList(),
+        candidateImage: SearchCandidateImage,
+        topicQuery: String,
+        difficulty: ArtDifficulty,
+        languageCode: String,
+        country: CountryCurriculum,
+        searchHost: WebSearchHost = WebSearchHost.WWW_GOOGLE_COM
+    ): Flow<StreamSolveUpdate> = flow {
+        val effectiveKey = resolveEffectiveApiKey(customApiKey)
+        val isKhmer = languageCode.equals("km", ignoreCase = true) ||
+            country.countryCode.equals("KH", ignoreCase = true)
+        val diffLabel = when (difficulty) {
+            ArtDifficulty.EASY -> if (isKhmer) "យកស្រួលគូរ (Easy Draw)" else "Easy Draw (យកស្រួលគូរ)"
+            ArtDifficulty.HARD -> if (isKhmer) "យកពិបាកគូរ / ត្រូវការពេលយូរ (Hard Draw)" else "Hard / Long-Time Draw (យកពិបាកគូរ)"
+            ArtDifficulty.AUTO -> if (isKhmer) "រូបគំរូសិល្បៈពី Google" else "Google Art Reference"
+        }
+        val imageBlock = WebSearchImageParser.formatBlock(
+            WebSearchImageData(
+                imageUrl = candidateImage.url,
+                localPath = candidateImage.localFile.absolutePath,
+                query = topicQuery.ifBlank { "Art Reference" },
+                difficultyId = difficulty.id,
+                difficultyLabel = diffLabel,
+                sourceLabel = searchHost.host
+            )
+        )
+
+        // Emit image card immediately so user can see the reference picture right away while AI analyzes it
+        emit(StreamSolveUpdate(text = imageBlock, usedModelId = modelId))
+
+        if (effectiveKey.isEmpty()) {
+            val offlineNote = if (isKhmer) {
+                "$imageBlock\n\n១. រូបភាពគំរូពី ${searchHost.host} (ប្រភេទ៖ $diffLabel)\n• លោកអ្នកអាចចុចលើរូបភាពខាងលើដើម្បីពង្រីក និងហាត់គូរតាមដោយខ្លួនឯង។"
+            } else {
+                "$imageBlock\n\n1. Reference Picture from ${searchHost.host} ($diffLabel)\n• Tap the picture above to inspect proportions and practice drawing it yourself."
+            }
+            emit(StreamSolveUpdate(text = offlineNote, usedModelId = "Google Web Search"))
+            return@flow
+        }
+
+        val langInfo = CurriculumCatalog.findLanguageByCode(languageCode)
+        val langLabel = langInfo?.let { "${it.englishName} (${it.nativeName})" } ?: "Khmer / English"
+        val noSignRule = if (isKhmer) {
+            "NEVER output '*', '#', '{', or '}' anywhere. Use Khmer numerals (១., ២., ៣.) and clean parentheses."
+        } else {
+            "Keep formatting clean and encouraging."
+        }
+        val systemInstruction = """
+            You are an expert Art & Drawing Coach inside "ដោះស្រាយលំហាត់".
+            You have ALREADY searched ${searchHost.host} and found this existing reference image for the student ($diffLabel).
+            Look carefully at the attached Google image and:
+            1. Confirm visually why this picture fits their difficulty choice ($diffLabel).
+            2. Guide the student step by step so they can look at the picture and draw it themselves (proportions, basic shapes first, outline, fine details, shading/colors, estimated drawing time).
+            - Respond in $langLabel. $noSignRule
+            - Do NOT output any [VISUAL_BLUEPRINT] or [WEBSEARCH_IMAGE] tags in your reply.
+            - Thailand and Thai language are strictly not allowed.
+        """.trimIndent()
+
+        val promptText = buildString {
+            appendLine("Art Topic Requested: ${topicQuery.ifBlank { "Student Art Reference" }}")
+            appendLine("Difficulty Selected: $diffLabel")
+            appendLine("Inspect this Google reference image and guide the student step-by-step on how to draw it on paper themselves.")
+        }
+
+        val payload = JSONObject().apply {
+            put("system_instruction", JSONObject().apply {
+                put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
+            })
+            put("contents", JSONArray().put(JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("inline_data", JSONObject().apply {
+                            put("mime_type", candidateImage.mimeType)
+                            put("data", Base64.encodeToString(candidateImage.bytes, Base64.NO_WRAP))
+                        })
+                    })
+                    put(JSONObject().put("text", promptText))
+                })
+            }))
+            put("generationConfig", JSONObject().apply {
+                put("temperature", 0.35)
+                put("maxOutputTokens", 8192)
+            })
+        }.toString()
+
+        val modelProfile = GeminiModelCatalog.findById(modelId)
+        val (response, resolvedModelId) = executeStreamWithFallback(
+            apiKey = effectiveKey,
+            preferredModel = modelProfile.apiModelId,
+            extraFallbacks = discoveredModelIds,
+            payloadJson = payload
+        )
+        response.use { res ->
+            val body = res.body ?: throw GeminiApiException(res.code, "Empty response body from Gemini API.")
+            val reader = body.byteStream().bufferedReader(Charsets.UTF_8)
+            val accumulated = StringBuilder()
+
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val line = reader.readLine() ?: break
+                if (line.startsWith("data:")) {
+                    val jsonStr = line.removePrefix("data:").trim()
+                    if (jsonStr.isEmpty() || jsonStr == "[DONE]") continue
+                    val chunkText = extractTextFromCandidateJson(jsonStr)
+                    if (chunkText.isNotEmpty()) {
+                        accumulated.append(chunkText)
+                        val sanitizedBody = KhmerOutputSanitizer.sanitizeIfKhmer(
+                            text = accumulated.toString(),
+                            countryCode = country.countryCode,
+                            languageCode = languageCode
+                        )
+                        emit(
+                            StreamSolveUpdate(
+                                text = "$imageBlock\n\n$sanitizedBody",
+                                usedModelId = resolvedModelId
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
     suspend fun fetchCountryCurriculumAnalysis(
         customApiKey: String,
         modelId: String,

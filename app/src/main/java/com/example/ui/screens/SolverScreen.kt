@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.Architecture
@@ -52,16 +53,21 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.VoiceOverOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -106,6 +112,7 @@ import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.ai.GeminiModelCatalog
+import com.example.data.ai.WebSearchHost
 import com.example.data.curriculum.AppStrings
 import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.curriculum.KhmerEssayLength
@@ -154,6 +161,7 @@ fun SolverScreen(
     onToggleAutoSolve: (Boolean) -> Unit,
     onUiThemeSelected: (AppUiTheme) -> Unit,
     onToggleDrawingMode: (Boolean) -> Unit,
+    onWebSearchHostSelected: (WebSearchHost) -> Unit,
     onClearAttachment: () -> Unit,
     onTakePhotoClick: () -> Unit,
     onChoosePhotoClick: () -> Unit,
@@ -195,7 +203,14 @@ fun SolverScreen(
     onSignOutAccount: () -> Unit,
     onClearAuthError: () -> Unit,
     onDismissTutorial: (Boolean) -> Unit,
-    onReopenTutorial: () -> Unit
+    onReopenTutorial: () -> Unit,
+    // Voice input, Stop generating, Edit-replace & Jarvis Speech Mode (v1.7)
+    onVoiceRecordClick: () -> Unit,
+    onStopGenerating: () -> Unit,
+    onEditUserMessage: (ChatMessageEntity) -> Unit,
+    onCancelEditMessage: () -> Unit,
+    onToggleSpeechMode: () -> Unit,
+    onToggleSpeakMessage: (ChatMessageEntity) -> Unit
 ) {
     val strings = uiState.strings
     val listState = rememberLazyListState()
@@ -218,8 +233,12 @@ fun SolverScreen(
 
     val isKhmerContext = uiState.country.countryCode.equals("KH", ignoreCase = true) ||
         uiState.languageCode.equals("km", ignoreCase = true)
-    val allSlashCommands = remember(uiState.country.countryCode, uiState.languageCode) {
-        SlashCommandHelper.buildCommandsForContext(uiState.country, uiState.languageCode)
+    val allSlashCommands = remember(uiState.country.countryCode, uiState.languageCode, uiState.selectedSubject) {
+        SlashCommandHelper.buildCommandsForContext(
+            country = uiState.country,
+            languageCode = uiState.languageCode,
+            selectedSubject = uiState.selectedSubject
+        )
     }
     val activeSlashToken = remember(uiState.inputText) {
         SlashCommandHelper.extractActiveSlashQuery(uiState.inputText)
@@ -314,13 +333,34 @@ fun SolverScreen(
                         }
                     },
                     actions = {
+                        val speechActive = uiState.isSpeechModeEnabled || uiState.isJarvisSpeaking
+                        IconButton(
+                            onClick = onToggleSpeechMode,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .testTag("jarvis_speech_mode_button")
+                        ) {
+                            Icon(
+                                imageVector = if (speechActive) {
+                                    Icons.Rounded.RecordVoiceOver
+                                } else {
+                                    Icons.Rounded.VoiceOverOff
+                                },
+                                contentDescription = if (speechActive) {
+                                    strings.jarvisSpeechModeOn
+                                } else {
+                                    strings.jarvisSpeechModeOff
+                                },
+                                tint = if (speechActive) AppTheme.colors.headerAccent else Color.White.copy(alpha = 0.85f)
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 countrySheetInitialTab = 0
                                 showCountrySheet = true
                             },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(42.dp)
                                 .testTag("country_selector_button")
                         ) {
                             Icon(
@@ -335,7 +375,7 @@ fun SolverScreen(
                                 showCountrySheet = true
                             },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(42.dp)
                                 .testTag("language_selector_button")
                         ) {
                             Icon(
@@ -347,7 +387,7 @@ fun SolverScreen(
                         IconButton(
                             onClick = { showHistoryPanel = true },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(42.dp)
                                 .testTag("history_button")
                         ) {
                             Icon(
@@ -359,7 +399,7 @@ fun SolverScreen(
                         IconButton(
                             onClick = { showSettingsPage = true },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(42.dp)
                                 .testTag("settings_button")
                         ) {
                             Icon(
@@ -372,7 +412,7 @@ fun SolverScreen(
                             IconButton(
                                 onClick = onNewChat,
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(42.dp)
                                     .testTag("new_chat_button")
                             ) {
                                 Icon(
@@ -483,7 +523,15 @@ fun SolverScreen(
                                             if (msg.role == "user") {
                                                 UserMessageBubble(
                                                     message = msg,
-                                                    onImageClick = { previewImagePath = it }
+                                                    strings = strings,
+                                                    onImageClick = { previewImagePath = it },
+                                                    onCopyClick = { copied ->
+                                                        clipboard.setText(AnnotatedString(copied))
+                                                        scope.launch {
+                                                            snackbarHostState.showSnackbar(strings.copiedToast)
+                                                        }
+                                                    },
+                                                    onEditClick = onEditUserMessage
                                                 )
                                             } else {
                                                 AssistantMessageBubble(
@@ -492,6 +540,10 @@ fun SolverScreen(
                                                     isError = msg.isError,
                                                     isStreaming = false,
                                                     strings = strings,
+                                                    isThisMessageSpeaking = uiState.isJarvisSpeaking &&
+                                                        uiState.speakingMessageId == msg.id,
+                                                    onToggleSpeakClick = { onToggleSpeakMessage(msg) },
+                                                    onImageClick = { previewImagePath = it },
                                                     onCopyClick = { copied ->
                                                         clipboard.setText(AnnotatedString(copied))
                                                         scope.launch {
@@ -517,6 +569,7 @@ fun SolverScreen(
                                                     isError = false,
                                                     isStreaming = true,
                                                     strings = strings,
+                                                    onImageClick = { previewImagePath = it },
                                                     onCopyClick = {},
                                                     onFollowUpClick = {}
                                                 )
@@ -533,6 +586,55 @@ fun SolverScreen(
                                         .height(2.dp),
                                     color = MaterialTheme.colorScheme.secondary
                                 )
+                            }
+
+                            AnimatedVisibility(visible = uiState.isSpeechModeEnabled || uiState.isJarvisSpeaking) {
+                                Surface(
+                                    onClick = onToggleSpeechMode,
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("jarvis_active_banner")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (uiState.isJarvisSpeaking) {
+                                                    Icons.Rounded.GraphicEq
+                                                } else {
+                                                    Icons.Rounded.RecordVoiceOver
+                                                },
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = if (uiState.isJarvisSpeaking) {
+                                                    strings.jarvisSpeakingNow
+                                                } else {
+                                                    strings.jarvisSpeechModeOn
+                                                },
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            text = strings.jarvisStopButton,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
                             }
 
                             AnimatedVisibility(visible = showSlashMenu) {
@@ -552,7 +654,7 @@ fun SolverScreen(
                                 )
                             }
 
-                            // Bottom Chat Input Box with Subject Dropdown, Model Switcher & 1-Tap Drawing Mode
+                            // Bottom Chat Input Box with Subject Dropdown, Model Switcher, Drawing Mode, Voice & Stop
                             ChatInputBar(
                                 uiState = uiState,
                                 isKhmer = isKhmerContext,
@@ -583,6 +685,9 @@ fun SolverScreen(
                                     }
                                 },
                                 onPlusClick = { showPlusMenuSheet = true },
+                                onVoiceRecordClick = onVoiceRecordClick,
+                                onStopGenerating = onStopGenerating,
+                                onCancelEditMessage = onCancelEditMessage,
                                 onClearAttachment = onClearAttachment,
                                 onSendClick = onSendMessage,
                                 onDismissError = onDismissError
@@ -664,6 +769,7 @@ fun SolverScreen(
                 languageCode = uiState.languageCode,
                 selectedUiTheme = uiState.selectedUiTheme,
                 drawingModeEnabled = uiState.drawingModeEnabled,
+                webSearchHost = uiState.webSearchHost,
                 selectedModelId = uiState.selectedModelId,
                 availableLiveModels = uiState.availableLiveModels,
                 isLoadingLiveModels = uiState.isLoadingLiveModels,
@@ -682,6 +788,7 @@ fun SolverScreen(
                 memoryErrorMessage = uiState.memoryErrorMessage,
                 onSelectUiTheme = onUiThemeSelected,
                 onToggleDrawingMode = onToggleDrawingMode,
+                onSelectWebSearchHost = onWebSearchHostSelected,
                 onSelectModel = onModelSelected,
                 onRefreshLiveModels = onRefreshLiveModels,
                 onSelectEssayLength = onEssayLengthSelected,
@@ -762,6 +869,12 @@ fun SolverScreen(
     }
 
     if (!previewImagePath.isNullOrBlank()) {
+        val targetPath = previewImagePath!!
+        val previewModel: Any = if (targetPath.startsWith("http://") || targetPath.startsWith("https://")) {
+            targetPath
+        } else {
+            File(targetPath)
+        }
         Dialog(onDismissRequest = { previewImagePath = null }) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -769,7 +882,7 @@ fun SolverScreen(
             ) {
                 Box {
                     AsyncImage(
-                        model = File(previewImagePath!!),
+                        model = previewModel,
                         contentDescription = "Problem image preview",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
@@ -1279,6 +1392,9 @@ private fun ChatInputBar(
     onInputChanged: (String) -> Unit,
     onSlashButtonClick: () -> Unit,
     onPlusClick: () -> Unit,
+    onVoiceRecordClick: () -> Unit,
+    onStopGenerating: () -> Unit,
+    onCancelEditMessage: () -> Unit,
     onClearAttachment: () -> Unit,
     onSendClick: () -> Unit,
     onDismissError: () -> Unit
@@ -1337,6 +1453,77 @@ private fun ChatInputBar(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (uiState.editingMessageId != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("editing_message_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.editingBannerLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(
+                            onClick = onCancelEditMessage,
+                            modifier = Modifier.testTag("cancel_edit_button")
+                        ) {
+                            Text(strings.cancelEditLabel)
+                        }
+                    }
+                }
+            }
+
+            if (uiState.isListeningVoice) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("voice_listening_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = strings.voiceListeningLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
             if (!uiState.errorNotice.isNullOrBlank()) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -1838,29 +2025,81 @@ private fun ChatInputBar(
                 )
 
                 Surface(
-                    onClick = { if (hasContent && !uiState.isGenerating) onSendClick() },
-                    enabled = hasContent && !uiState.isGenerating,
+                    onClick = onVoiceRecordClick,
                     shape = CircleShape,
-                    color = if (hasContent && !uiState.isGenerating) {
-                        MaterialTheme.colorScheme.primary
+                    color = if (uiState.isListeningVoice) {
+                        MaterialTheme.colorScheme.error
                     } else {
-                        MaterialTheme.colorScheme.surfaceVariant
+                        MaterialTheme.colorScheme.secondaryContainer
                     },
-                    contentColor = if (hasContent && !uiState.isGenerating) {
-                        MaterialTheme.colorScheme.onPrimary
+                    contentColor = if (uiState.isListeningVoice) {
+                        MaterialTheme.colorScheme.onError
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MaterialTheme.colorScheme.onSecondaryContainer
                     },
                     modifier = Modifier
                         .size(48.dp)
-                        .testTag("send_button")
+                        .testTag("voice_record_button")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Send,
-                            contentDescription = "Send",
-                            modifier = Modifier.size(20.dp)
+                            imageVector = if (uiState.isListeningVoice) {
+                                Icons.Rounded.Stop
+                            } else {
+                                Icons.Rounded.Mic
+                            },
+                            contentDescription = strings.voiceRecordLabel,
+                            modifier = Modifier.size(21.dp)
                         )
+                    }
+                }
+
+                if (uiState.isGenerating) {
+                    Surface(
+                        onClick = onStopGenerating,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("stop_generation_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Stop,
+                                contentDescription = strings.stopGeneratingLabel,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        onClick = { if (hasContent) onSendClick() },
+                        enabled = hasContent,
+                        shape = CircleShape,
+                        color = if (hasContent) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        contentColor = if (hasContent) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("send_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                contentDescription = "Send",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
