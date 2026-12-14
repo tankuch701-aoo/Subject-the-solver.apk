@@ -10,7 +10,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.ai.GeminiApiClient
 import com.example.data.ai.GeminiModelCatalog
-import com.example.data.ai.WebSearchHost
 import com.example.data.curriculum.GradeLevel
 import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.RegionPolicy
@@ -35,7 +34,7 @@ data class UserPreferences(
     val hideOnboardingTutorial: Boolean,
     val selectedUiTheme: AppUiTheme,
     val drawingModeEnabled: Boolean,
-    val webSearchHost: WebSearchHost
+    val christmasBackgroundEnabled: Boolean
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -53,7 +52,7 @@ class PreferencesRepository(private val context: Context) {
         val HIDE_ONBOARDING_TUTORIAL = booleanPreferencesKey("hide_onboarding_tutorial")
         val UI_THEME_ID = stringPreferencesKey("ui_theme_id")
         val DRAWING_MODE_ENABLED = booleanPreferencesKey("drawing_mode_enabled")
-        val WEB_SEARCH_HOST = stringPreferencesKey("web_search_host")
+        val CHRISTMAS_BACKGROUND_ENABLED = booleanPreferencesKey("christmas_background_enabled")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -79,7 +78,7 @@ class PreferencesRepository(private val context: Context) {
         val hideTutorial = prefs[Keys.HIDE_ONBOARDING_TUTORIAL] ?: false
         val uiTheme = AppUiTheme.fromId(prefs[Keys.UI_THEME_ID])
         val drawingMode = prefs[Keys.DRAWING_MODE_ENABLED] ?: true
-        val webSearchHost = WebSearchHost.fromHost(prefs[Keys.WEB_SEARCH_HOST])
+        val christmasBg = prefs[Keys.CHRISTMAS_BACKGROUND_ENABLED] ?: true
 
         UserPreferences(
             countryCode = safeCountry,
@@ -95,7 +94,7 @@ class PreferencesRepository(private val context: Context) {
             hideOnboardingTutorial = hideTutorial,
             selectedUiTheme = uiTheme,
             drawingModeEnabled = drawingMode,
-            webSearchHost = webSearchHost
+            christmasBackgroundEnabled = christmasBg
         )
     }
 
@@ -192,9 +191,9 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun updateWebSearchHost(host: WebSearchHost) {
+    suspend fun updateChristmasBackgroundEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
-            prefs[Keys.WEB_SEARCH_HOST] = host.host
+            prefs[Keys.CHRISTMAS_BACKGROUND_ENABLED] = enabled
         }
     }
 }

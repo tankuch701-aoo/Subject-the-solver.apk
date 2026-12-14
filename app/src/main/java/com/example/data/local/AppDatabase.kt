@@ -11,11 +11,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         ChatSessionEntity::class,
         ChatMessageEntity::class,
-        LessonMemoryEntity::class,
         LocalUserEntity::class,
-        CreatedLessonPostEntity::class
+        McpConnectorEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -78,11 +77,27 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `lesson_memories`")
+                db.execSQL("DROP TABLE IF EXISTS `created_lesson_posts`")
                 db.execSQL(
-                    "CREATE INDEX IF NOT EXISTS `index_created_lesson_posts_authorUserId` ON `created_lesson_posts` (`authorUserId`)"
-                )
-                db.execSQL(
-                    "CREATE INDEX IF NOT EXISTS `index_created_lesson_posts_isPublic` ON `created_lesson_posts` (`isPublic`)"
+                    """
+                    CREATE TABLE IF NOT EXISTS `mcp_connectors` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `connectorType` TEXT NOT NULL,
+                        `url` TEXT NOT NULL,
+                        `iconKey` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `isEnabled` INTEGER NOT NULL,
+                        `lastStatusNote` TEXT,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
                 )
             }
         }
@@ -94,7 +109,8 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "dorsray_lomhat.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }
             }

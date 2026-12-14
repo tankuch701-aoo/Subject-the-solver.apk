@@ -5,7 +5,6 @@ import com.example.data.ai.GeminiApiClient
 import com.example.data.ai.GeminiModelCatalog
 import com.example.data.ai.GoogleArtImageSearcher
 import com.example.data.ai.JarvisVoiceSpeaker
-import com.example.data.ai.WebSearchHost
 import com.example.data.ai.WebSearchImageData
 import com.example.data.ai.WebSearchImageParser
 import com.example.data.curriculum.AppStrings
@@ -18,9 +17,8 @@ import com.example.data.curriculum.RegionPolicy
 import com.example.data.curriculum.SlashCommandHelper
 import com.example.data.curriculum.SubjectCategory
 import com.example.data.curriculum.VisualBlueprintParser
-import com.example.data.local.CreatedLessonPostEntity
-import com.example.data.local.LessonMemoryEntity
-import com.example.data.local.LessonMemoryImporter
+import com.example.data.local.McpConnectorEntity
+import com.example.data.local.McpConnectorManager
 import com.example.data.local.PasswordHasher
 import com.example.ui.theme.AppUiTheme
 import org.junit.Assert.assertEquals
@@ -165,14 +163,6 @@ class CurriculumAndPolicyTest {
     }
 
     @Test
-    fun createdLessonPostEncodesAndDecodesMultipleImagePaths() {
-        val paths = listOf("/files/attachments/p1.jpg", "/files/attachments/p 2.jpg")
-        val encoded = CreatedLessonPostEntity.encodeImagePaths(paths)
-        val decoded = CreatedLessonPostEntity.decodeImagePaths(encoded)
-        assertEquals(paths, decoded)
-    }
-
-    @Test
     fun essayLengthsSupportAutoAndHundredLinesToFivePages() {
         assertEquals(KhmerEssayLength.AUTO, KhmerEssayLength.fromId(null))
         assertEquals(KhmerEssayLength.AUTO, KhmerEssayLength.fromId("auto"))
@@ -241,26 +231,31 @@ class CurriculumAndPolicyTest {
     }
 
     @Test
-    fun lessonMemoryValidatesUrlsAndRetrievesRelevantNotes() {
-        assertTrue(LessonMemoryImporter.validatePublicHttpsUrl("https://example.org/lesson-1").isSuccess)
-        assertTrue(LessonMemoryImporter.validatePublicHttpsUrl("http://example.org/insecure").isFailure)
-        assertTrue(LessonMemoryImporter.validatePublicHttpsUrl("https://127.0.0.1/secret").isFailure)
-        assertTrue(LessonMemoryImporter.validatePublicHttpsUrl("https://192.168.1.10/notes").isFailure)
-        assertTrue(LessonMemoryImporter.validatePublicHttpsUrl("https://thailand-school.org/math").isFailure)
+    fun mcpConnectorManagerValidatesCustomUrlsIconsBrowserPresetsAndPromptFormatting() {
+        assertTrue(McpConnectorManager.validateMcpUrl("https://mcp.example.com/sse").isSuccess)
+        assertTrue(McpConnectorManager.validateMcpUrl("mcp.example.com/rpc").isSuccess)
+        assertTrue(McpConnectorManager.validateMcpUrl("http://insecure.example.com").isFailure)
+        assertTrue(McpConnectorManager.validateMcpUrl("https://127.0.0.1/secret").isFailure)
+        assertTrue(McpConnectorManager.validateMcpUrl("https://192.168.1.10/mcp").isFailure)
+        assertTrue(McpConnectorManager.validateMcpUrl("https://localhost/mcp").isFailure)
+        assertTrue(McpConnectorManager.validateMcpUrl("https://thailand-mcp.org/api").isFailure)
 
-        val (title, text) = LessonMemoryImporter.extractTitleAndTextFromHtml(
-            "<html><head><title>Khmer Geometry</title></head><body><h1>Pythagoras</h1><p>a² + b² = c²</p></body></html>",
-            "fallback"
-        )
-        assertEquals("Khmer Geometry", title)
-        assertTrue(text.contains("a² + b² = c²"))
+        assertTrue(McpConnectorManager.validateConnectorName("School MCP").isSuccess)
+        assertTrue(McpConnectorManager.validateConnectorName("   ").isFailure)
+        assertTrue(McpConnectorManager.validateConnectorName("Thailand MCP").isFailure)
 
-        val memories = listOf(
-            LessonMemoryEntity(1, "Home Econ Sewing", "file", "sew.txt", SubjectCategory.HOME_ECONOMICS.id, "Cut sleeve pattern and fuse collar piece"),
-            LessonMemoryEntity(2, "Triangles", "url", "https://example.org/tri", SubjectCategory.MATHEMATICS_GEOMETRY.id, "Right triangle area formula and hypotenuse")
+        assertTrue(McpConnectorManager.browserPlatformPresets.any { it.id == "claude" && it.url == "https://claude.ai" })
+        assertTrue(McpConnectorManager.browserPlatformPresets.any { it.id == "chatgpt" && it.url == "https://chatgpt.com" })
+        assertTrue(McpConnectorManager.customIconOptions.size >= 8)
+
+        val formatted = McpConnectorManager.formatEnabledConnectorsForPrompt(
+            listOf(
+                McpConnectorEntity(1, "Claude", "browser", "https://claude.ai", "claude", "", isEnabled = true),
+                McpConnectorEntity(2, "Disabled MCP", "custom", "https://mcp.example.com", "hub", "", isEnabled = false)
+            )
         )
-        val ranked = LessonMemoryImporter.selectRelevantMemoriesForPrompt(memories, SubjectCategory.MATHEMATICS_GEOMETRY, "find triangle area")
-        assertEquals("Triangles", ranked.first().title)
+        assertTrue(formatted.contains("Claude"))
+        assertFalse(formatted.contains("Disabled MCP"))
     }
 
     @Test
@@ -379,21 +374,23 @@ class CurriculumAndPolicyTest {
     }
 
     @Test
-    fun webSearchHostSupportsWwwGoogleComAndDirectGoogleComDropdownOptions() {
-        assertEquals(2, WebSearchHost.entries.size)
-        assertEquals(WebSearchHost.WWW_GOOGLE_COM, WebSearchHost.fromHost(null))
-        assertEquals(WebSearchHost.WWW_GOOGLE_COM, WebSearchHost.fromHost("www.google.com"))
-        assertEquals(WebSearchHost.GOOGLE_COM, WebSearchHost.fromHost("google.com"))
-        assertEquals(WebSearchHost.GOOGLE_COM, WebSearchHost.fromHost("https://google.com/"))
-        assertEquals(WebSearchHost.WWW_GOOGLE_COM, WebSearchHost.fromHost("unknown-host"))
-        assertEquals("https://www.google.com", WebSearchHost.WWW_GOOGLE_COM.baseUrl)
-        assertEquals("https://google.com", WebSearchHost.GOOGLE_COM.baseUrl)
-
+    fun settingsSidebarChristmasAndSpeakingModeStringsExistInKhmerAndEnglish() {
         val kmStrings = AppStrings.forLanguage("km")
         val enStrings = AppStrings.forLanguage("en")
-        assertTrue(kmStrings.webSearchHostTitle.isNotBlank())
-        assertTrue(kmStrings.webSearchHostSubtitle.contains("google.com"))
-        assertTrue(enStrings.webSearchHostTitle.isNotBlank())
-        assertTrue(enStrings.webSearchHostDropdownLabel.isNotBlank())
+
+        assertEquals("API", kmStrings.settingsTabApi)
+        assertEquals("UI", kmStrings.settingsTabUi)
+        assertEquals("MCP", kmStrings.settingsTabMcp)
+        assertEquals("API", enStrings.settingsTabApi)
+        assertEquals("UI", enStrings.settingsTabUi)
+        assertEquals("MCP", enStrings.settingsTabMcp)
+
+        assertTrue(kmStrings.christmasBgTitle.contains("Christmas"))
+        assertTrue(enStrings.christmasBgTitle.contains("Christmas"))
+        assertTrue(kmStrings.mcpDialogTitle.isNotBlank())
+        assertTrue(enStrings.mcpBrowserTab.contains("Browser"))
+        assertTrue(enStrings.mcpCustomTab.contains("Custom"))
+        assertTrue(kmStrings.jarvisSpeechModeDesc.isNotBlank())
+        assertTrue(enStrings.jarvisSpeechModeDesc.isNotBlank())
     }
 }

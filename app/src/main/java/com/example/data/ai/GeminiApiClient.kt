@@ -55,11 +55,6 @@ data class GetKeyLinkCheckResult(
     val statusNote: String
 )
 
-data class GeneratedLessonResult(
-    val content: String,
-    val usedModelId: String
-)
-
 data class StreamSolveUpdate(
     val text: String,
     val usedModelId: String
@@ -351,51 +346,6 @@ class GeminiApiClient(
         }
     }
 
-    suspend fun extractLessonMemoryFromFile(
-        customApiKey: String,
-        modelId: String,
-        file: File,
-        mimeType: String,
-        displayName: String
-    ): String = withContext(Dispatchers.IO) {
-        val effectiveKey = resolveEffectiveApiKey(customApiKey)
-        if (effectiveKey.isEmpty()) throw MissingGeminiApiKeyException()
-        if (!file.exists() || !file.isFile || file.length() == 0L) return@withContext ""
-
-        val bytes = file.readBytes()
-        val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
-
-        val root = JSONObject().apply {
-            put("contents", JSONArray().apply {
-                put(JSONObject().apply {
-                    put("role", "user")
-                    put("parts", JSONArray().apply {
-                        put(JSONObject().apply {
-                            put("inline_data", JSONObject().apply {
-                                put("mime_type", mimeType)
-                                put("data", b64)
-                            })
-                        })
-                        put(
-                            JSONObject().put(
-                                "text",
-                                "Extract all key study notes, formulas, definitions, grammar rules, examples, and facts from this lesson file ($displayName) clearly and thoroughly so the student can ask follow-up questions later. Do not use '*', '#', '{', or '}'."
-                            )
-                        )
-                    })
-                })
-            })
-            put("generationConfig", JSONObject().apply {
-                put("temperature", 0.2)
-                put("maxOutputTokens", 8192)
-            })
-        }
-
-        val profile = GeminiModelCatalog.findById(modelId)
-        val (raw, _) = executeUnaryWithFallback(effectiveKey, profile.apiModelId, emptyList(), root.toString())
-        KhmerOutputSanitizer.sanitize(raw)
-    }
-
     fun streamSolveProblem(
         customApiKey: String,
         modelId: String,
@@ -411,7 +361,7 @@ class GeminiApiClient(
         gradeLevel: GradeLevel,
         selectedSubject: SubjectCategory,
         essayLength: KhmerEssayLength,
-        lessonMemoryContext: String,
+        mcpContext: String = "",
         explicitLevelLabel: String? = null,
         customSubjectOverride: String? = null,
         drawingModeEnabled: Boolean = true
@@ -431,7 +381,7 @@ class GeminiApiClient(
             selectedSubject = selectedSubject,
             essayLength = essayLength,
             essayProfile = essayProfile,
-            lessonMemoryContext = lessonMemoryContext,
+            mcpContext = mcpContext,
             explicitLevelLabel = explicitLevelLabel,
             customSubjectOverride = customSubjectOverride,
             qualityHint = modelProfile.promptQualityHint,
@@ -494,8 +444,7 @@ class GeminiApiClient(
         topicQuery: String,
         difficulty: ArtDifficulty,
         languageCode: String,
-        country: CountryCurriculum,
-        searchHost: WebSearchHost = WebSearchHost.WWW_GOOGLE_COM
+        country: CountryCurriculum
     ): Flow<StreamSolveUpdate> = flow {
         val effectiveKey = resolveEffectiveApiKey(customApiKey)
         val isKhmer = languageCode.equals("km", ignoreCase = true) ||
@@ -512,7 +461,7 @@ class GeminiApiClient(
                 query = topicQuery.ifBlank { "Art Reference" },
                 difficultyId = difficulty.id,
                 difficultyLabel = diffLabel,
-                sourceLabel = searchHost.host
+                sourceLabel = "www.google.com"
             )
         )
 
@@ -521,9 +470,9 @@ class GeminiApiClient(
 
         if (effectiveKey.isEmpty()) {
             val offlineNote = if (isKhmer) {
-                "$imageBlock\n\n១. រូបភាពគំរូពី ${searchHost.host} (ប្រភេទ៖ $diffLabel)\n• លោកអ្នកអាចចុចលើរូបភាពខាងលើដើម្បីពង្រីក និងហាត់គូរតាមដោយខ្លួនឯង។"
+                "$imageBlock\n\n១. រូបភាពគំរូពី Google (ប្រភេទ៖ $diffLabel)\n• លោកអ្នកអាចចុចលើរូបភាពខាងលើដើម្បីពង្រីក និងហាត់គូរតាមដោយខ្លួនឯង។"
             } else {
-                "$imageBlock\n\n1. Reference Picture from ${searchHost.host} ($diffLabel)\n• Tap the picture above to inspect proportions and practice drawing it yourself."
+                "$imageBlock\n\n1. Reference Picture from Google ($diffLabel)\n• Tap the picture above to inspect proportions and practice drawing it yourself."
             }
             emit(StreamSolveUpdate(text = offlineNote, usedModelId = "Google Web Search"))
             return@flow
@@ -538,7 +487,7 @@ class GeminiApiClient(
         }
         val systemInstruction = """
             You are an expert Art & Drawing Coach inside "ដោះស្រាយលំហាត់".
-            You have ALREADY searched ${searchHost.host} and found this existing reference image for the student ($diffLabel).
+            You have ALREADY searched Google Images and found this existing reference image for the student ($diffLabel).
             Look carefully at the attached Google image and:
             1. Confirm visually why this picture fits their difficulty choice ($diffLabel).
             2. Guide the student step by step so they can look at the picture and draw it themselves (proportions, basic shapes first, outline, fine details, shading/colors, estimated drawing time).
@@ -661,134 +610,6 @@ class GeminiApiClient(
         } catch (e: CancellationException) {
             throw e
         }
-    }
-
-    suspend fun generateCleanLessonPages(
-        customApiKey: String,
-        modelId: String,
-        discoveredModelIds: List<String> = emptyList(),
-        title: String,
-        subjectName: String,
-        targetPages: Int,
-        sourceNotes: String,
-        imagePaths: List<String>,
-        country: CountryCurriculum,
-        languageCode: String
-    ): GeneratedLessonResult = withContext(Dispatchers.IO) {
-        val effectiveKey = resolveEffectiveApiKey(customApiKey)
-        if (effectiveKey.isEmpty()) {
-            throw MissingGeminiApiKeyException()
-        }
-
-        val safePages = targetPages.coerceIn(1, 10)
-        val langInfo = CurriculumCatalog.findLanguageByCode(languageCode)
-        val langLabel = langInfo?.let { "${it.englishName} (${it.nativeName})" } ?: "Khmer / English"
-        val isKhmer = country.countryCode == "KH" || languageCode.equals("km", ignoreCase = true)
-        val noSignRule = if (isKhmer) {
-            "STRICT FORMATTING: NEVER use '*', '#', '{', or '}' anywhere. Use Unicode powers (x², x³), '×', '÷', and Khmer numerals (១., ២., ៣.)."
-        } else {
-            "Use clean readable headings without cluttered symbols."
-        }
-
-        val systemInstruction = """
-            You are an expert lesson editor and homework solution publisher for "ដោះស្រាយលំហាត់".
-            Your job is to read the user's attached pictures of solved problems, handwritten notes, or textbook pages and REWRITE / REGENERATE them into clean, crystal-clear, publication-ready study pages.
-            - Target Language: $langLabel.
-            - Subject: $subjectName.
-            - Country Curriculum Context: ${country.nameEn} (${country.authorityName}).
-            - Requested Output Pages: $safePages clean page(s), labeled clearly as "${if (isKhmer) "ទំព័រទី ១" else "Page 1"}", "${if (isKhmer) "ទំព័រទី ២" else "Page 2"}", etc.
-            - Carefully transcribe every equation, geometry label, diagram takeaway, and solution step visible in the attached images, verify calculations, correct messy handwriting/layout, and organize into easy-to-study steps and final answers.
-            - If multiple images are provided, synthesize ALL pages accurately and reference which picture corresponds to each page.
-            - $noSignRule
-            - Thailand and Thai language are strictly not allowed.
-        """.trimIndent()
-
-        val parts = JSONArray()
-        val maxAttachmentBytes = 12L * 1024L * 1024L
-        var attachedCount = 0
-        imagePaths.take(10).forEachIndexed { idx, path ->
-            val file = File(path)
-            if (file.exists() && file.isFile && file.length() in 1L..maxAttachmentBytes) {
-                val bytes = file.readBytes()
-                val mime = detectImageMimeType(bytes)
-                val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
-                parts.put(JSONObject().apply {
-                    put("inline_data", JSONObject().apply {
-                        put("mime_type", mime)
-                        put("data", b64)
-                    })
-                })
-                parts.put(JSONObject().put("text", "Attached Picture #${idx + 1}"))
-                attachedCount++
-            }
-        }
-
-        if (attachedCount == 0 && imagePaths.isNotEmpty() && sourceNotes.isBlank()) {
-            throw GeminiApiException(400, "Attached images could not be read from storage. Please re-pick the pictures.")
-        }
-
-        val promptText = buildString {
-            appendLine("Lesson / Problem Title: ${title.ifBlank { "Untitled Study Lesson" }}")
-            appendLine("Subject: $subjectName")
-            appendLine("Target Clear Pages: $safePages")
-            appendLine("Attached Pictures Count: $attachedCount")
-            if (sourceNotes.isNotBlank()) {
-                appendLine("Student Notes / Instructions:")
-                appendLine(sourceNotes)
-            } else {
-                appendLine("Read all attached images and rewrite them into clean, well-structured study pages.")
-            }
-        }
-        parts.put(JSONObject().put("text", promptText))
-
-        val modelProfile = GeminiModelCatalog.findById(modelId)
-        val root = JSONObject().apply {
-            put("system_instruction", JSONObject().apply {
-                put("parts", JSONArray().apply {
-                    put(JSONObject().put("text", systemInstruction))
-                })
-            })
-            put("contents", JSONArray().apply {
-                put(JSONObject().apply {
-                    put("role", "user")
-                    put("parts", parts)
-                })
-            })
-            put("generationConfig", JSONObject().apply {
-                put("temperature", modelProfile.temperature)
-                put("maxOutputTokens", 32768)
-            })
-        }
-
-        val (raw, usedModel) = executeUnaryWithFallback(
-            apiKey = effectiveKey,
-            preferredModel = modelProfile.apiModelId,
-            extraFallbacks = discoveredModelIds,
-            payloadJson = root.toString()
-        )
-        val cleaned = KhmerOutputSanitizer.sanitizeIfKhmer(raw, country.countryCode, languageCode)
-        if (cleaned.isBlank()) {
-            throw GeminiApiException(500, "AI ($usedModel) returned empty lesson content. Try fewer images or switch model.")
-        }
-        GeneratedLessonResult(content = cleaned, usedModelId = usedModel)
-    }
-
-    private fun detectImageMimeType(bytes: ByteArray): String {
-        if (bytes.size >= 8 &&
-            bytes[0] == 0x89.toByte() &&
-            bytes[1] == 0x50.toByte() &&
-            bytes[2] == 0x4E.toByte() &&
-            bytes[3] == 0x47.toByte()
-        ) return "image/png"
-        if (bytes.size >= 12 &&
-            bytes[0] == 'R'.code.toByte() &&
-            bytes[1] == 'I'.code.toByte() &&
-            bytes[2] == 'F'.code.toByte() &&
-            bytes[3] == 'F'.code.toByte() &&
-            bytes[8] == 'W'.code.toByte() &&
-            bytes[9] == 'E'.code.toByte()
-        ) return "image/webp"
-        return "image/jpeg"
     }
 
     private fun isModelUnavailableResponse(code: Int, errBody: String): Boolean {
@@ -950,7 +771,7 @@ class GeminiApiClient(
         selectedSubject: SubjectCategory,
         essayLength: KhmerEssayLength,
         essayProfile: EssayRequestProfile,
-        lessonMemoryContext: String,
+        mcpContext: String = "",
         explicitLevelLabel: String? = null,
         customSubjectOverride: String? = null,
         qualityHint: String = "",
@@ -1065,7 +886,7 @@ class GeminiApiClient(
             """
             SOLVING RULES:
             1. Solve EVERY subject accurately (Mathematics, Physics, Chemistry, Biology, Literature / ភាសាខ្មែរ, English, Art & Drawing / សិល្បៈ, History & Civics, Computer Science, Economics, Home Economics / គេហវិទ្យា, Other Languages).
-            2. Cross-check the detected subject against the student's Country Curriculum Data above and any Imported Lesson Memory so answers match the exact class curriculum fast.
+            2. Cross-check the detected subject against the student's Country Curriculum Data above and any enabled MCP helper tools configured by the user so answers match the exact class curriculum fast.
             3. Begin your answer with a concise 1-line curriculum header showing Detected Subject + Local Curriculum Priority (after [VISUAL_BLUEPRINT] if included).
             4. Give an immediate, clear, step-by-step solution with formulas, substitutions, reasoning, and a clearly highlighted Final Answer.
             5. If the user uploads an image, handwritten problem, or PDF/document, read every visible equation, shape, label, or question carefully and solve it immediately.
@@ -1088,7 +909,7 @@ class GeminiApiClient(
             $visualAbilityRule
             $essayWritingRule
             ${if (qualityHint.isNotBlank()) "\n$qualityHint\n" else ""}
-            ${if (lessonMemoryContext.isNotBlank()) "\n$lessonMemoryContext\n" else ""}
+            ${if (mcpContext.isNotBlank()) "\n$mcpContext\n" else ""}
             LANGUAGE & REGION POLICY (STRICT):
             1. Respond primarily in $langLabel, matching the user's language if they write in another allowed global language.
             2. Thailand and the Thai language are STRICTLY NOT ALLOWED in this application. Never use Thai script/language, never translate into Thai, and never provide Thailand-specific curriculum advice. If a user asks for Thailand or Thai translation, politely decline and offer support for any other global language or country curriculum instead.

@@ -19,14 +19,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.PostAdd
-import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,7 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -71,7 +74,7 @@ fun TutorialPopupDialog(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.5.dp, AppTheme.colors.headerAccent.copy(alpha = 0.75f)),
+            border = BorderStroke(1.5.dp, AppTheme.colors.headerAccent.copy(alpha = 0.8f)),
             tonalElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -80,14 +83,36 @@ fun TutorialPopupDialog(
                 .testTag("tutorial_popup_dialog")
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Heritage Header
-                Surface(
-                    color = AppTheme.colors.headerContainer,
-                    modifier = Modifier.fillMaxWidth()
+                // Christmas-Accented Heritage Header
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(AppTheme.colors.headerContainer)
                 ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_christmas_bg),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .alpha(0.32f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        AppTheme.colors.headerContainer.copy(alpha = 0.72f),
+                                        AppTheme.colors.headerGradientMid.copy(alpha = 0.90f)
+                                    )
+                                )
+                            )
+                    )
+
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -98,19 +123,44 @@ fun TutorialPopupDialog(
                                 contentDescription = strings.appTitle,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(13.dp))
                             )
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Surface(
+                                    color = AppTheme.colors.headerAccent.copy(alpha = 0.22f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AcUnit,
+                                            contentDescription = null,
+                                            tint = AppTheme.colors.headerAccent,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = strings.christmasBgBadge,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = AppTheme.colors.headerAccent
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = strings.tutorialTitle,
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = AppTheme.colors.headerAccent
+                                    color = Color.White
                                 )
                                 Text(
                                     text = strings.tutorialSubtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.9f)
+                                    color = Color.White.copy(alpha = 0.88f)
                                 )
                             }
                         }
@@ -123,12 +173,22 @@ fun TutorialPopupDialog(
                             FilterChip(
                                 selected = isKhmer,
                                 onClick = { onSelectLanguage("km") },
-                                label = { Text("ភាសាខ្មែរ") }
+                                label = { Text("ភាសាខ្មែរ") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = AppTheme.colors.headerAccent,
+                                    selectedLabelColor = AppTheme.colors.headerContainer,
+                                    labelColor = Color.White
+                                )
                             )
                             FilterChip(
                                 selected = !isKhmer,
                                 onClick = { onSelectLanguage("en") },
-                                label = { Text("English") }
+                                label = { Text("English") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = AppTheme.colors.headerAccent,
+                                    selectedLabelColor = AppTheme.colors.headerContainer,
+                                    labelColor = Color.White
+                                )
                             )
                         }
                     }
@@ -148,17 +208,17 @@ fun TutorialPopupDialog(
                         highlight = true
                     )
                     TutorialStepCard(
-                        icon = Icons.Rounded.Forum,
+                        icon = Icons.Rounded.RecordVoiceOver,
                         title = strings.tutorialStep2Title,
                         body = strings.tutorialStep2Body
                     )
                     TutorialStepCard(
-                        icon = Icons.Rounded.PostAdd,
+                        icon = Icons.Rounded.Hub,
                         title = strings.tutorialStep3Title,
                         body = strings.tutorialStep3Body
                     )
                     TutorialStepCard(
-                        icon = Icons.Rounded.Public,
+                        icon = Icons.Rounded.AcUnit,
                         title = strings.tutorialStep4Title,
                         body = strings.tutorialStep4Body
                     )
@@ -169,7 +229,10 @@ fun TutorialPopupDialog(
                             onOpenSettingsForApiKey()
                         },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("tutorial_open_api_settings_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Key,

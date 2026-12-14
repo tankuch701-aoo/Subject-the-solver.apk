@@ -18,37 +18,6 @@ import java.net.URLEncoder
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-enum class WebSearchHost(
-    val host: String,
-    val baseUrl: String,
-    val labelKm: String,
-    val labelEn: String
-) {
-    WWW_GOOGLE_COM(
-        host = "www.google.com",
-        baseUrl = "https://www.google.com",
-        labelKm = "www.google.com (លំនាំដើម)",
-        labelEn = "www.google.com (Default)"
-    ),
-    GOOGLE_COM(
-        host = "google.com",
-        baseUrl = "https://google.com",
-        labelKm = "google.com (ខ្លី / Direct)",
-        labelEn = "google.com (Direct)"
-    );
-
-    companion object {
-        fun fromHost(raw: String?): WebSearchHost {
-            val clean = raw?.trim()?.lowercase()
-                ?.removePrefix("https://")
-                ?.removePrefix("http://")
-                ?.trimEnd('/')
-            return entries.firstOrNull { it.host.equals(clean, ignoreCase = true) }
-                ?: WWW_GOOGLE_COM
-        }
-    }
-}
-
 enum class ArtDifficulty(val id: String, val labelEn: String, val labelKm: String) {
     EASY("easy", "Easy Draw", "យកស្រួលគូរ"),
     HARD("hard", "Hard / Long-Time Draw", "យកពិបាកគូរ"),
@@ -224,8 +193,7 @@ class GoogleArtImageSearcher(private val context: Context) {
         difficulty: ArtDifficulty,
         isKhmer: Boolean,
         customApiKey: String,
-        geminiClient: GeminiApiClient,
-        searchHost: WebSearchHost = WebSearchHost.WWW_GOOGLE_COM
+        geminiClient: GeminiApiClient
     ): Result<SearchCandidateImage> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanedTopic = rawQuery.trim().ifBlank {
@@ -237,7 +205,7 @@ class GoogleArtImageSearcher(private val context: Context) {
 
             val searchQuery = buildGoogleSearchQuery(cleanedTopic, difficulty)
             val encodedQ = URLEncoder.encode(searchQuery, "UTF-8")
-            val googleUrl = "${searchHost.baseUrl}/search?tbm=isch&safe=active&hl=en&q=$encodedQ"
+            val googleUrl = "https://www.google.com/search?tbm=isch&safe=active&hl=en&q=$encodedQ"
 
             val searchReq = Request.Builder()
                 .url(googleUrl)
@@ -249,14 +217,14 @@ class GoogleArtImageSearcher(private val context: Context) {
 
             val html = client.newCall(searchReq).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    throw IllegalStateException("Google search (${searchHost.host}) returned HTTP ${resp.code}.")
+                    throw IllegalStateException("Google search returned HTTP ${resp.code}.")
                 }
                 resp.body?.string().orEmpty()
             }
 
             val urls = extractCandidateImageUrlsFromHtml(html)
             if (urls.isEmpty()) {
-                throw IllegalStateException("No matching images found on ${searchHost.host} for \"$cleanedTopic\".")
+                throw IllegalStateException("No matching images found on Google for \"$cleanedTopic\".")
             }
 
             val artCacheDir = File(context.filesDir, "art_refs").apply { mkdirs() }
@@ -268,7 +236,7 @@ class GoogleArtImageSearcher(private val context: Context) {
                     val imgReq = Request.Builder()
                         .url(url)
                         .header("User-Agent", DESKTOP_UA)
-                        .header("Referer", "${searchHost.baseUrl}/")
+                        .header("Referer", "https://www.google.com/")
                         .get()
                         .build()
                     client.newCall(imgReq).execute().use { imgResp ->

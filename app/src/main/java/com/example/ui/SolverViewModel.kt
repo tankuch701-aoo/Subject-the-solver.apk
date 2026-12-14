@@ -15,7 +15,6 @@ import com.example.data.ai.GetKeyLinkCheckResult
 import com.example.data.ai.GoogleArtImageSearcher
 import com.example.data.ai.JarvisVoiceSpeaker
 import com.example.data.ai.MissingGeminiApiKeyException
-import com.example.data.ai.WebSearchHost
 import com.example.data.curriculum.AppStrings
 import com.example.data.curriculum.CountryCurriculum
 import com.example.data.curriculum.CurriculumCatalog
@@ -28,12 +27,12 @@ import com.example.data.curriculum.SubjectCategory
 import com.example.data.local.AppDatabase
 import com.example.data.local.AppSecurityGuard
 import com.example.data.local.AttachmentStorage
+import com.example.data.local.BrowserPlatformPreset
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
-import com.example.data.local.CreatedLessonPostEntity
-import com.example.data.local.LessonMemoryEntity
-import com.example.data.local.LessonMemoryImporter
 import com.example.data.local.LocalUserEntity
+import com.example.data.local.McpConnectorEntity
+import com.example.data.local.McpConnectorManager
 import com.example.data.local.PasswordHasher
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.PreparedAttachment
@@ -54,12 +53,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class MainContentTab {
-    CHAT,
-    CREATE,
-    ONLINE_LIST
-}
-
 data class SolverUiState(
     val country: CountryCurriculum = CurriculumCatalog.countries.first(),
     val customCountryName: String? = null,
@@ -69,12 +62,11 @@ data class SolverUiState(
     val autoSolveOnAttach: Boolean = true,
     val selectedUiTheme: AppUiTheme = AppUiTheme.OCEAN_BLUE,
     val drawingModeEnabled: Boolean = true,
-    val webSearchHost: WebSearchHost = WebSearchHost.WWW_GOOGLE_COM,
+    val christmasBackgroundEnabled: Boolean = true,
     val selectedModelId: String = GeminiModelCatalog.defaultModel.id,
     val essayLength: KhmerEssayLength = KhmerEssayLength.AUTO,
     val strings: LocalizedUiStrings = AppStrings.forLanguage("km"),
     val sortedSubjects: List<SubjectCategory> = CurriculumCatalog.sortedSubjectsForCountry(CurriculumCatalog.countries.first()),
-    val activeMainTab: MainContentTab = MainContentTab.CHAT,
     val activeSessionId: Long? = null,
     val inputText: String = "",
     val pendingAttachment: PreparedAttachment? = null,
@@ -94,9 +86,10 @@ data class SolverUiState(
     val availableLiveModels: List<DiscoveredGeminiModel> = emptyList(),
     val isLoadingLiveModels: Boolean = false,
     val liveModelsError: String? = null,
-    val isImportingMemory: Boolean = false,
-    val memoryStatusMessage: String? = null,
-    val memoryErrorMessage: String? = null,
+    // MCP Connectors Status
+    val testingMcpConnectorId: Long? = null,
+    val mcpActionError: String? = null,
+    val mcpActionStatus: String? = null,
     // Local Account Auth (Without Firebase)
     val isAuthLoaded: Boolean = false,
     val currentUser: LocalUserEntity? = null,
@@ -106,19 +99,7 @@ data class SolverUiState(
     // First-Join Onboarding Tutorial
     val hideOnboardingTutorial: Boolean = false,
     val showTutorialPopup: Boolean = false,
-    // Create Tab State
-    val createTitle: String = "",
-    val createSubject: SubjectCategory = SubjectCategory.ALL,
-    val createNotes: String = "",
-    val createTargetPages: Int = 2,
-    val createImagePaths: List<String> = emptyList(),
-    val createGeneratedContent: String = "",
-    val isCreatePublic: Boolean = true,
-    val isGeneratingPost: Boolean = false,
-    val createStatusMessage: String? = null,
-    val createErrorMessage: String? = null,
-    val onlineListNotice: String? = null,
-    // Voice input, Edit-and-replace & Jarvis Speech Mode (v1.7)
+    // Voice input, Edit-and-replace & AI Speaking Mode
     val isListeningVoice: Boolean = false,
     val editingMessageId: Long? = null,
     val editingSessionId: Long? = null,
@@ -163,20 +144,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
     val sessions: StateFlow<List<ChatSessionEntity>> = chatDao.getAllSessions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val lessonMemories: StateFlow<List<LessonMemoryEntity>> = chatDao.getAllLessonMemories()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val publicPosts: StateFlow<List<CreatedLessonPostEntity>> = chatDao.getPublicCreatedPosts()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    private val _loggedInUserId = MutableStateFlow<Long?>(null)
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val myPosts: StateFlow<List<CreatedLessonPostEntity>> = _loggedInUserId
-        .flatMapLatest { uid ->
-            if (uid == null) flowOf(emptyList())
-            else chatDao.getCreatedPostsByAuthor(uid)
-        }
+    val mcpConnectors: StateFlow<List<McpConnectorEntity>> = chatDao.getAllMcpConnectors()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _activeSessionId = MutableStateFlow<Long?>(null)
@@ -198,7 +166,6 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
             prefsRepo.preferencesFlow.collect { prefs ->
                 val country = CurriculumCatalog.findCountryByCode(prefs.countryCode)
                     ?: CurriculumCatalog.countries.first()
-                _loggedInUserId.value = prefs.loggedInUserId
                 val user = prefs.loggedInUserId?.let { chatDao.getUserById(it) }
                 if (prefs.loggedInUserId != null && user == null) {
                     prefsRepo.setLoggedInUserId(null)
@@ -218,7 +185,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         autoSolveOnAttach = prefs.autoSolveOnAttach,
                         selectedUiTheme = prefs.selectedUiTheme,
                         drawingModeEnabled = prefs.drawingModeEnabled,
-                        webSearchHost = prefs.webSearchHost,
+                        christmasBackgroundEnabled = prefs.christmasBackgroundEnabled,
                         selectedModelId = prefs.selectedModelId,
                         essayLength = prefs.essayLength,
                         strings = AppStrings.forLanguage(prefs.languageCode),
@@ -244,10 +211,6 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun selectMainTab(tab: MainContentTab) {
-        _uiState.update { it.copy(activeMainTab = tab) }
-    }
-
     // --- Local Account Authentication (Without Firebase) ---
 
     fun clearAuthError() {
@@ -265,7 +228,6 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     val activeUser = _uiState.value.currentUser
                     if (activeUser != null) {
                         chatDao.updateUserProfile(activeUser.id, activeUser.name, attachment.localPath)
-                        chatDao.syncAuthorProfileOnPosts(activeUser.id, activeUser.name, attachment.localPath)
                         val refreshed = chatDao.getUserById(activeUser.id)
                         _uiState.update {
                             it.copy(
@@ -434,7 +396,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // --- First-Join Tutorial Popup ---
+    // --- First-Join & Reopen Tutorial Popup ---
 
     fun dismissTutorial(dontShowAgain: Boolean) {
         hasDismissedTutorialThisSession = true
@@ -456,254 +418,124 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(showTutorialPopup = true) }
     }
 
-    // --- Create Page & Online List ---
+    // --- MCP Connectors (Browser Connectors & Custom MCP Servers) ---
 
-    fun updateCreateTitle(title: String) {
-        _uiState.update { it.copy(createTitle = title, createErrorMessage = null) }
-    }
-
-    fun updateCreateSubject(subject: SubjectCategory) {
-        _uiState.update { it.copy(createSubject = subject) }
-    }
-
-    fun updateCreateNotes(notes: String) {
-        _uiState.update { it.copy(createNotes = notes, createErrorMessage = null) }
-    }
-
-    fun updateCreateTargetPages(pages: Int) {
-        _uiState.update { it.copy(createTargetPages = pages.coerceIn(1, 10)) }
-    }
-
-    fun updateCreateGeneratedContent(content: String) {
-        _uiState.update { it.copy(createGeneratedContent = content, createErrorMessage = null) }
-    }
-
-    fun updateCreatePublicFlag(isPublic: Boolean) {
-        _uiState.update { it.copy(isCreatePublic = isPublic) }
-    }
-
-    fun addCreateImagesFromUris(uris: List<Uri>) {
-        if (uris.isEmpty()) return
+    fun addBrowserConnector(preset: BrowserPlatformPreset) {
+        val current = mcpConnectors.value
+        val existing = current.firstOrNull {
+            it.url.equals(preset.url, ignoreCase = true) ||
+                it.name.equals(preset.name, ignoreCase = true)
+        }
         viewModelScope.launch {
-            val added = mutableListOf<String>()
-            var lastError: String? = null
-            for (uri in uris.take(10)) {
-                AttachmentStorage.saveFromUri(getApplication(), uri)
-                    .onSuccess { attachment ->
-                        if (attachment.isImage) {
-                            added.add(attachment.localPath)
-                        }
-                    }
-                    .onFailure { err ->
-                        lastError = err.localizedMessage
-                    }
+            if (existing != null) {
+                if (!existing.isEnabled) {
+                    chatDao.setMcpConnectorEnabled(existing.id, true)
+                }
+                _uiState.update {
+                    it.copy(
+                        mcpActionError = null,
+                        mcpActionStatus = "${preset.name} is already connected and enabled."
+                    )
+                }
+                return@launch
             }
-            _uiState.update { state ->
-                val merged = (state.createImagePaths + added).distinct().take(12)
-                state.copy(
-                    createImagePaths = merged,
-                    createErrorMessage = if (added.isEmpty()) lastError ?: "Could not load selected images." else null
+            val desc = if (_uiState.value.languageCode.equals("km", ignoreCase = true)) {
+                preset.descriptionKm
+            } else {
+                preset.descriptionEn
+            }
+            val entity = McpConnectorEntity(
+                name = preset.name,
+                connectorType = "browser",
+                url = preset.url,
+                iconKey = preset.iconKey,
+                description = desc,
+                isEnabled = true,
+                lastStatusNote = "Browser Helper Ready"
+            )
+            chatDao.insertMcpConnector(entity)
+            _uiState.update {
+                it.copy(
+                    mcpActionError = null,
+                    mcpActionStatus = "${preset.name} added to MCP Connectors."
                 )
             }
         }
     }
 
-    fun addCreateCameraPhoto(photoFile: File) {
-        viewModelScope.launch {
-            AttachmentStorage.saveFromCameraFile(getApplication(), photoFile)
-                .onSuccess { attachment ->
-                    _uiState.update { state ->
-                        state.copy(
-                            createImagePaths = (state.createImagePaths + attachment.localPath).distinct().take(12),
-                            createErrorMessage = null
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(createErrorMessage = err.localizedMessage ?: "Failed to attach photo.")
-                    }
-                }
-        }
-    }
-
-    fun removeCreateImage(path: String) {
-        _uiState.update { state ->
-            state.copy(createImagePaths = state.createImagePaths.filterNot { it == path })
-        }
-    }
-
-    fun clearCreateMessages() {
-        _uiState.update { it.copy(createStatusMessage = null, createErrorMessage = null) }
-    }
-
-    fun generateCreateLessonWithAi() {
-        val state = _uiState.value
-        if (state.isGeneratingPost) return
-        if (state.createImagePaths.isEmpty() && state.createNotes.isBlank()) {
-            _uiState.update {
-                it.copy(createErrorMessage = "Please add at least 1 picture or short note before asking AI to rewrite.")
-            }
+    fun addCustomMcpConnector(name: String, rawUrl: String, iconKey: String, onSuccess: () -> Unit = {}) {
+        val validName = McpConnectorManager.validateConnectorName(name).getOrElse { err ->
+            _uiState.update { it.copy(mcpActionError = err.localizedMessage ?: "Invalid connector name.", mcpActionStatus = null) }
             return
         }
-        val subjectLabel = state.strings.subjectNames[state.createSubject] ?: state.createSubject.name
+        val validUrl = McpConnectorManager.validateMcpUrl(rawUrl).getOrElse { err ->
+            _uiState.update { it.copy(mcpActionError = err.localizedMessage ?: "Invalid MCP server URL.", mcpActionStatus = null) }
+            return
+        }
 
+        viewModelScope.launch {
+            val entity = McpConnectorEntity(
+                name = validName,
+                connectorType = "custom",
+                url = validUrl,
+                iconKey = iconKey.ifBlank { "hub" },
+                description = "Custom MCP Server",
+                isEnabled = true,
+                lastStatusNote = "Added (tap Test to verify)"
+            )
+            chatDao.insertMcpConnector(entity)
+            _uiState.update {
+                it.copy(
+                    mcpActionError = null,
+                    mcpActionStatus = "Custom MCP '$validName' added."
+                )
+            }
+            onSuccess()
+        }
+    }
+
+    fun toggleMcpConnectorEnabled(connector: McpConnectorEntity) {
+        viewModelScope.launch {
+            chatDao.setMcpConnectorEnabled(connector.id, !connector.isEnabled)
+        }
+    }
+
+    fun testMcpConnector(connector: McpConnectorEntity) {
+        if (_uiState.value.testingMcpConnectorId != null) return
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isGeneratingPost = true,
-                    createErrorMessage = null,
-                    createStatusMessage = null
+                    testingMcpConnectorId = connector.id,
+                    mcpActionError = null,
+                    mcpActionStatus = null
                 )
             }
-            try {
-                val result = geminiClient.generateCleanLessonPages(
-                    customApiKey = state.customGeminiApiKey,
-                    modelId = state.selectedModelId,
-                    discoveredModelIds = state.availableLiveModels.map { it.id },
-                    title = state.createTitle,
-                    subjectName = subjectLabel,
-                    targetPages = state.createTargetPages,
-                    sourceNotes = state.createNotes,
-                    imagePaths = state.createImagePaths,
-                    country = state.country,
-                    languageCode = state.languageCode
-                )
-                val rewritten = result.content
-                _uiState.update {
-                    it.copy(
-                        isGeneratingPost = false,
-                        createGeneratedContent = rewritten,
-                        createTitle = it.createTitle.ifBlank {
-                            rewritten.lineSequence().firstOrNull { line -> line.isNotBlank() }?.take(60).orEmpty()
-                        },
-                        createStatusMessage = if (it.languageCode == "km") {
-                            "AI (${result.usedModelId}) បានអានរូបភាព និងសរសេរឡើងវិញជា ${it.createTargetPages} ទំព័រស្អាតរួចរាល់!"
-                        } else {
-                            "AI (${result.usedModelId}) rewrote your images/notes into ${it.createTargetPages} clean page(s)!"
-                        }
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: MissingGeminiApiKeyException) {
-                _uiState.update {
-                    it.copy(
-                        isGeneratingPost = false,
-                        isApiKeyMissing = true,
-                        createErrorMessage = state.strings.missingApiKeyNotice
-                    )
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Create AI rewrite failed", e)
-                _uiState.update {
-                    it.copy(
-                        isGeneratingPost = false,
-                        createErrorMessage = e.localizedMessage ?: "Failed to generate clean lesson pages."
-                    )
-                }
-            }
-        }
-    }
-
-    fun submitCreatedPost() {
-        val state = _uiState.value
-        val user = state.currentUser
-        if (user == null) {
-            _uiState.update { it.copy(createErrorMessage = "Please sign in first to submit lessons.") }
-            return
-        }
-        val bodyText = state.createGeneratedContent.trim().ifBlank { state.createNotes.trim() }
-        if (bodyText.isBlank() && state.createImagePaths.isEmpty()) {
-            _uiState.update {
-                it.copy(createErrorMessage = "Add pictures or generate/write lesson pages before submitting.")
-            }
-            return
-        }
-        val effectiveTitle = state.createTitle.trim().ifBlank {
-            bodyText.lineSequence().firstOrNull { it.isNotBlank() }?.take(56)
-                ?: "Study Lesson (${state.createImagePaths.size} photos)"
-        }
-        if (RegionPolicy.isDisallowedQueryOrCode(effectiveTitle) ||
-            RegionPolicy.isDisallowedQueryOrCode(bodyText)
-        ) {
-            triggerThailandBlockedNotice()
-            return
-        }
-
-        val isPublic = state.isCreatePublic
-        viewModelScope.launch {
-            val entity = CreatedLessonPostEntity(
-                authorUserId = user.id,
-                authorName = user.name,
-                authorAvatarPath = user.profileImagePath,
-                title = effectiveTitle,
-                subjectId = state.createSubject.id,
-                sourceNotes = state.createNotes.trim(),
-                imagePathsJoined = CreatedLessonPostEntity.encodeImagePaths(state.createImagePaths),
-                generatedPagesContent = bodyText,
-                pageCount = state.createTargetPages,
-                isPublic = isPublic
-            )
-            chatDao.insertCreatedPost(entity)
+            val result = McpConnectorManager.testConnector(connector)
+            chatDao.updateMcpConnectorStatus(connector.id, result.statusMessage)
             _uiState.update {
                 it.copy(
-                    createTitle = "",
-                    createNotes = "",
-                    createImagePaths = emptyList(),
-                    createGeneratedContent = "",
-                    createStatusMessage = if (isPublic) {
-                        if (it.languageCode == "km") "បានដាក់ស្នើជាសាធារណៈទៅក្នុង Online List រួចរាល់!"
-                        else "Published globally to Online List!"
-                    } else {
-                        if (it.languageCode == "km") "បានរក្សាទុកជាឯកជន (Private) រួចរាល់!"
-                        else "Saved as Private in your account!"
-                    },
-                    createErrorMessage = null,
-                    activeMainTab = if (isPublic) MainContentTab.ONLINE_LIST else MainContentTab.CREATE
+                    testingMcpConnectorId = null,
+                    mcpActionStatus = if (result.isSuccess) "${connector.name}: ${result.statusMessage}" else null,
+                    mcpActionError = if (!result.isSuccess) "${connector.name}: ${result.statusMessage}" else null
                 )
             }
         }
     }
 
-    fun togglePostVisibility(post: CreatedLessonPostEntity) {
-        val uid = _uiState.value.currentUser?.id ?: return
-        if (post.authorUserId != uid) return
+    fun deleteMcpConnector(connectorId: Long) {
         viewModelScope.launch {
-            chatDao.updateCreatedPostVisibility(post.id, uid, !post.isPublic)
-        }
-    }
-
-    fun deleteCreatedPost(post: CreatedLessonPostEntity) {
-        val uid = _uiState.value.currentUser?.id ?: return
-        if (post.authorUserId != uid) return
-        viewModelScope.launch {
-            chatDao.deleteCreatedPost(post.id, uid)
-        }
-    }
-
-    fun savePublicPostToLessonMemory(post: CreatedLessonPostEntity) {
-        viewModelScope.launch {
-            chatDao.insertLessonMemory(
-                LessonMemoryEntity(
-                    title = post.title,
-                    sourceType = "online",
-                    sourceRef = "Author: ${post.authorName}",
-                    subjectId = post.subjectId,
-                    extractedText = post.generatedPagesContent.take(15_000)
-                )
-            )
+            chatDao.deleteMcpConnector(connectorId)
             _uiState.update {
-                it.copy(onlineListNotice = it.strings.onlineSavedToMemoryToast)
+                it.copy(mcpActionError = null, mcpActionStatus = null)
             }
         }
     }
 
-    fun clearOnlineListNotice() {
-        _uiState.update { it.copy(onlineListNotice = null) }
+    fun clearMcpNotice() {
+        _uiState.update { it.copy(mcpActionError = null, mcpActionStatus = null) }
     }
 
-    // --- Existing Solver & Preferences Controls ---
+    // --- Solver & Preferences Controls ---
 
     fun selectModel(modelId: String) {
         val safeModel = GeminiModelCatalog.sanitizeOrMigrateModelId(modelId)
@@ -824,83 +656,6 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun importLessonFromUrl(rawUrl: String) {
-        val state = _uiState.value
-        if (state.isImportingMemory) return
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isImportingMemory = true,
-                    memoryErrorMessage = null,
-                    memoryStatusMessage = null
-                )
-            }
-            LessonMemoryImporter.importFromUrl(rawUrl, state.selectedSubject)
-                .onSuccess { entity ->
-                    chatDao.insertLessonMemory(entity)
-                    _uiState.update {
-                        it.copy(
-                            isImportingMemory = false,
-                            memoryStatusMessage = "Installed to memory: ${entity.title}"
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isImportingMemory = false,
-                            memoryErrorMessage = err.localizedMessage ?: "Failed to import lesson URL."
-                        )
-                    }
-                }
-        }
-    }
-
-    fun importLessonFromFileUri(uri: Uri) {
-        val state = _uiState.value
-        if (state.isImportingMemory) return
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isImportingMemory = true,
-                    memoryErrorMessage = null,
-                    memoryStatusMessage = null
-                )
-            }
-            LessonMemoryImporter.importFromFile(
-                context = getApplication(),
-                uri = uri,
-                subject = state.selectedSubject,
-                customApiKey = state.customGeminiApiKey,
-                modelId = state.selectedModelId,
-                geminiClient = geminiClient
-            )
-                .onSuccess { entity ->
-                    chatDao.insertLessonMemory(entity)
-                    _uiState.update {
-                        it.copy(
-                            isImportingMemory = false,
-                            memoryStatusMessage = "Installed lesson file: ${entity.title}"
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isImportingMemory = false,
-                            memoryErrorMessage = err.localizedMessage ?: "Failed to import lesson file."
-                        )
-                    }
-                }
-        }
-    }
-
-    fun deleteLessonMemory(memoryId: Long) {
-        viewModelScope.launch {
-            chatDao.deleteLessonMemory(memoryId)
-        }
-    }
-
     fun onInputTextChanged(text: String) {
         _uiState.update { it.copy(inputText = text) }
     }
@@ -985,10 +740,10 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun selectWebSearchHost(host: WebSearchHost) {
-        _uiState.update { it.copy(webSearchHost = host) }
+    fun setChristmasBackgroundEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(christmasBackgroundEnabled = enabled) }
         viewModelScope.launch {
-            prefsRepo.updateWebSearchHost(host)
+            prefsRepo.updateChristmasBackgroundEnabled(enabled)
         }
     }
 
@@ -1034,7 +789,6 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 activeSessionId = sessionId,
-                activeMainTab = MainContentTab.CHAT,
                 isGenerating = false,
                 streamingText = "",
                 pendingAttachment = null,
@@ -1122,7 +876,6 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
         _uiState.update {
             it.copy(
-                activeMainTab = MainContentTab.CHAT,
                 editingMessageId = message.id,
                 editingSessionId = message.sessionId,
                 inputText = message.text,
@@ -1253,7 +1006,6 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         val editMsgId = state.editingMessageId
         val editSessId = state.editingSessionId
 
-        // NOTE: Never reset state.selectedSubject on send — it remains active inside the chat box!
         jarvisSpeaker.stop()
         activeGenerationJob = viewModelScope.launch {
             _uiState.update {
@@ -1282,13 +1034,8 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
                 val sessionId = ensureSession(effectivePrompt, state)
                 val history = chatDao.getMessagesForSessionOnce(sessionId)
-                val allMemories = chatDao.getAllLessonMemoriesOnce()
-                val relevantMemories = LessonMemoryImporter.selectRelevantMemoriesForPrompt(
-                    allMemories = allMemories,
-                    selectedSubject = state.selectedSubject,
-                    query = parsedCommand.cleanPrompt
-                )
-                val memoryContext = LessonMemoryImporter.formatMemoriesForSystemPrompt(relevantMemories)
+                val enabledMcps = chatDao.getEnabledMcpConnectorsOnce()
+                val mcpContext = McpConnectorManager.formatEnabledConnectorsForPrompt(enabledMcps)
 
                 val userMessage = ChatMessageEntity(
                     sessionId = sessionId,
@@ -1326,10 +1073,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     }
 
                     _uiState.update {
-                        it.copy(
-                            streamingText = state.strings.webSearchSearchingNotice
-                                .replace("www.google.com", state.webSearchHost.host)
-                        )
+                        it.copy(streamingText = state.strings.webSearchSearchingNotice)
                     }
                     val isKhmerCtx = state.languageCode.equals("km", ignoreCase = true) ||
                         state.country.countryCode.equals("KH", ignoreCase = true)
@@ -1338,8 +1082,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         difficulty = parsedCommand.webSearchDifficulty,
                         isKhmer = isKhmerCtx,
                         customApiKey = state.customGeminiApiKey,
-                        geminiClient = geminiClient,
-                        searchHost = state.webSearchHost
+                        geminiClient = geminiClient
                     )
                     val candidate = searchRes.getOrElse { err ->
                         throw err
@@ -1354,8 +1097,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         topicQuery = parsedCommand.webSearchQuery,
                         difficulty = parsedCommand.webSearchDifficulty,
                         languageCode = state.languageCode,
-                        country = state.country,
-                        searchHost = state.webSearchHost
+                        country = state.country
                     ).collect { update ->
                         webGuideText = update.text
                         usedModel = update.usedModelId
@@ -1363,7 +1105,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     }
 
                     if (webGuideText.isNotBlank()) {
-                        val badge = "${state.country.flagEmoji} $countryName • $subjectTitle • /websearch (${state.webSearchHost.host}) • $usedModel"
+                        val badge = "${state.country.flagEmoji} $countryName • $subjectTitle • /websearch (www.google.com) • $usedModel"
                         val insertedId = chatDao.insertMessage(
                             ChatMessageEntity(
                                 sessionId = sessionId,
@@ -1398,7 +1140,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     gradeLevel = activeGrade,
                     selectedSubject = state.selectedSubject,
                     essayLength = state.essayLength,
-                    lessonMemoryContext = memoryContext,
+                    mcpContext = mcpContext,
                     explicitLevelLabel = parsedCommand.levelLabel,
                     customSubjectOverride = safeCustomSubject,
                     drawingModeEnabled = state.drawingModeEnabled

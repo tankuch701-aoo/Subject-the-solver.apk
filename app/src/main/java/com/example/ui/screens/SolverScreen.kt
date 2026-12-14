@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,22 +44,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.Architecture
-import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.School
@@ -95,6 +95,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -112,22 +113,20 @@ import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.ai.GeminiModelCatalog
-import com.example.data.ai.WebSearchHost
 import com.example.data.curriculum.AppStrings
 import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.SlashCommandHelper
 import com.example.data.curriculum.SubjectCategory
+import com.example.data.local.BrowserPlatformPreset
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
-import com.example.data.local.CreatedLessonPostEntity
-import com.example.data.local.LessonMemoryEntity
-import com.example.ui.MainContentTab
+import com.example.data.local.McpConnectorEntity
 import com.example.ui.SolverUiState
 import com.example.ui.components.AssistantMessageBubble
 import com.example.ui.components.CountryCurriculumSheet
-import com.example.ui.components.HistoryAndMemoryPanel
 import com.example.ui.components.PlusAttachmentSheet
+import com.example.ui.components.SavedChatsPanel
 import com.example.ui.components.SlashCommandPluginMenu
 import com.example.ui.components.ThailandBlockedNoticeCard
 import com.example.ui.components.TutorialPopupDialog
@@ -143,10 +142,7 @@ fun SolverScreen(
     uiState: SolverUiState,
     messages: List<ChatMessageEntity>,
     sessions: List<ChatSessionEntity>,
-    lessonMemories: List<LessonMemoryEntity>,
-    publicPosts: List<CreatedLessonPostEntity>,
-    myPosts: List<CreatedLessonPostEntity>,
-    onTabSelected: (MainContentTab) -> Unit,
+    mcpConnectors: List<McpConnectorEntity>,
     onInputChanged: (String) -> Unit,
     onSendMessage: () -> Unit,
     onQuickPromptClick: (String) -> Unit,
@@ -160,15 +156,12 @@ fun SolverScreen(
     onGradeSelected: (com.example.data.curriculum.GradeLevel) -> Unit,
     onToggleAutoSolve: (Boolean) -> Unit,
     onUiThemeSelected: (AppUiTheme) -> Unit,
+    onToggleChristmasBackground: (Boolean) -> Unit,
     onToggleDrawingMode: (Boolean) -> Unit,
-    onWebSearchHostSelected: (WebSearchHost) -> Unit,
     onClearAttachment: () -> Unit,
     onTakePhotoClick: () -> Unit,
     onChoosePhotoClick: () -> Unit,
     onUploadFileClick: () -> Unit,
-    onImportLessonFileClick: () -> Unit,
-    onImportLessonUrlClick: (String) -> Unit,
-    onDeleteLessonMemory: (Long) -> Unit,
     onNewChat: () -> Unit,
     onOpenSession: (Long) -> Unit,
     onDeleteSession: (Long) -> Unit,
@@ -180,22 +173,13 @@ fun SolverScreen(
     onClearApiKey: () -> Unit,
     onVerifyApiKey: (String) -> Unit,
     onCheckGetKeyLink: () -> Unit,
-    // Create & Online List Callbacks
-    onCreateTitleChanged: (String) -> Unit,
-    onCreateSubjectSelected: (SubjectCategory) -> Unit,
-    onCreateNotesChanged: (String) -> Unit,
-    onCreateTargetPagesSelected: (Int) -> Unit,
-    onPickCreateImagesClick: () -> Unit,
-    onTakePhotoForCreateClick: () -> Unit,
-    onRemoveCreateImage: (String) -> Unit,
-    onGenerateCreateWithAi: () -> Unit,
-    onCreateGeneratedContentChanged: (String) -> Unit,
-    onToggleCreatePublic: (Boolean) -> Unit,
-    onSubmitCreatePost: () -> Unit,
-    onSavePublicPostToMemory: (CreatedLessonPostEntity) -> Unit,
-    onTogglePostVisibility: (CreatedLessonPostEntity) -> Unit,
-    onDeleteCreatedPost: (CreatedLessonPostEntity) -> Unit,
-    onClearOnlineListNotice: () -> Unit,
+    // MCP Connectors Callbacks
+    onAddBrowserMcpConnector: (BrowserPlatformPreset) -> Unit,
+    onAddCustomMcpConnector: (name: String, url: String, iconKey: String, onSuccess: () -> Unit) -> Unit,
+    onToggleMcpConnectorEnabled: (McpConnectorEntity) -> Unit,
+    onTestMcpConnector: (McpConnectorEntity) -> Unit,
+    onDeleteMcpConnector: (Long) -> Unit,
+    onClearMcpNotice: () -> Unit,
     // Account & Tutorial Callbacks
     onPickProfilePhoto: () -> Unit,
     onSignInAccount: (String, String) -> Unit,
@@ -204,7 +188,7 @@ fun SolverScreen(
     onClearAuthError: () -> Unit,
     onDismissTutorial: (Boolean) -> Unit,
     onReopenTutorial: () -> Unit,
-    // Voice input, Stop generating, Edit-replace & Jarvis Speech Mode (v1.7)
+    // Voice input, Stop generating, Edit-replace & AI Speaking Mode
     onVoiceRecordClick: () -> Unit,
     onStopGenerating: () -> Unit,
     onEditUserMessage: (ChatMessageEntity) -> Unit,
@@ -223,13 +207,10 @@ fun SolverScreen(
     var countrySheetInitialTab by remember { mutableIntStateOf(0) }
     var showHistoryPanel by remember { mutableStateOf(false) }
     var showSettingsPage by remember { mutableStateOf(false) }
+    var settingsInitialTab by remember { mutableStateOf(SettingsSidebarTab.API) }
     var showAccountDialog by remember { mutableStateOf(false) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     var dismissedSlashForText by remember { mutableStateOf<String?>(null) }
-
-    BackHandler(enabled = uiState.activeMainTab != MainContentTab.CHAT) {
-        onTabSelected(MainContentTab.CHAT)
-    }
 
     val isKhmerContext = uiState.country.countryCode.equals("KH", ignoreCase = true) ||
         uiState.languageCode.equals("km", ignoreCase = true)
@@ -397,7 +378,10 @@ fun SolverScreen(
                             )
                         }
                         IconButton(
-                            onClick = { showSettingsPage = true },
+                            onClick = {
+                                settingsInitialTab = SettingsSidebarTab.API
+                                showSettingsPage = true
+                            },
                             modifier = Modifier
                                 .size(42.dp)
                                 .testTag("settings_button")
@@ -439,14 +423,6 @@ fun SolverScreen(
                         .widthIn(max = 840.dp)
                         .fillMaxSize()
                 ) {
-                    // 3-Tab Contents Row: Chat | Create | Online List
-                    MainContentsTabRow(
-                        activeTab = uiState.activeMainTab,
-                        publicCount = publicPosts.size,
-                        strings = strings,
-                        onSelectTab = onTabSelected
-                    )
-
                     AnimatedVisibility(visible = uiState.thailandBlockedNotice) {
                         Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -465,7 +441,10 @@ fun SolverScreen(
 
                     AnimatedVisibility(visible = uiState.isApiKeyMissing && uiState.errorNotice == null) {
                         Surface(
-                            onClick = { showSettingsPage = true },
+                            onClick = {
+                                settingsInitialTab = SettingsSidebarTab.API
+                                showSettingsPage = true
+                            },
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
@@ -491,285 +470,251 @@ fun SolverScreen(
                         }
                     }
 
-                    // Main Content Area switched across Chat / Create / Online List
-                    when (uiState.activeMainTab) {
-                        MainContentTab.CHAT -> {
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (messages.isEmpty() && !uiState.isGenerating) {
-                                    WelcomeCurriculumDashboard(
-                                        uiState = uiState,
-                                        isKhmer = isKhmerContext,
-                                        memoryCount = lessonMemories.size,
-                                        onOpenCurriculumSheet = {
-                                            countrySheetInitialTab = 2
-                                            showCountrySheet = true
-                                        },
-                                        onOpenSettingsPage = { showSettingsPage = true },
-                                        onSelectSubject = onSubjectSelected,
-                                        onToggleDrawingMode = onToggleDrawingMode,
-                                        onSamplePromptClick = { subject, prompt ->
-                                            onSubjectSelected(subject)
-                                            onQuickPromptClick(prompt)
-                                        }
-                                    )
-                                } else {
-                                    LazyColumn(
-                                        state = listState,
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                                        modifier = Modifier.fillMaxSize()
-                                    ) {
-                                        items(messages, key = { it.id }) { msg ->
-                                            if (msg.role == "user") {
-                                                UserMessageBubble(
-                                                    message = msg,
-                                                    strings = strings,
-                                                    onImageClick = { previewImagePath = it },
-                                                    onCopyClick = { copied ->
-                                                        clipboard.setText(AnnotatedString(copied))
-                                                        scope.launch {
-                                                            snackbarHostState.showSnackbar(strings.copiedToast)
-                                                        }
-                                                    },
-                                                    onEditClick = onEditUserMessage
-                                                )
-                                            } else {
-                                                AssistantMessageBubble(
-                                                    text = msg.text,
-                                                    curriculumBadge = msg.curriculumBadge,
-                                                    isError = msg.isError,
-                                                    isStreaming = false,
-                                                    strings = strings,
-                                                    isThisMessageSpeaking = uiState.isJarvisSpeaking &&
-                                                        uiState.speakingMessageId == msg.id,
-                                                    onToggleSpeakClick = { onToggleSpeakMessage(msg) },
-                                                    onImageClick = { previewImagePath = it },
-                                                    onCopyClick = { copied ->
-                                                        clipboard.setText(AnnotatedString(copied))
-                                                        scope.launch {
-                                                            snackbarHostState.showSnackbar(strings.copiedToast)
-                                                        }
-                                                    },
-                                                    onFollowUpClick = { followUp ->
-                                                        onQuickPromptClick(followUp)
-                                                    }
-                                                )
-                                            }
-                                        }
+                    // Main Chat & Christmas Background Workspace
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (uiState.christmasBackgroundEnabled) {
+                            ChristmasWorkspaceBackdrop(isDark = AppTheme.colors.isDark)
+                        }
 
-                                        if (uiState.isGenerating) {
-                                            item(key = "streaming_bubble") {
-                                                val badgeCountry = uiState.customCountryName?.takeIf { it.isNotBlank() }
-                                                    ?: uiState.country.nameEn
-                                                val badgeSubject = strings.subjectNames[uiState.selectedSubject]
-                                                    ?: uiState.selectedSubject.name
-                                                AssistantMessageBubble(
-                                                    text = uiState.streamingText,
-                                                    curriculumBadge = "${uiState.country.flagEmoji} $badgeCountry • $badgeSubject",
-                                                    isError = false,
-                                                    isStreaming = true,
-                                                    strings = strings,
-                                                    onImageClick = { previewImagePath = it },
-                                                    onCopyClick = {},
-                                                    onFollowUpClick = {}
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (uiState.isGenerating) {
-                                LinearProgressIndicator(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(2.dp),
-                                    color = MaterialTheme.colorScheme.secondary
-                                )
-                            }
-
-                            AnimatedVisibility(visible = uiState.isSpeechModeEnabled || uiState.isJarvisSpeaking) {
-                                Surface(
-                                    onClick = onToggleSpeechMode,
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("jarvis_active_banner")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (uiState.isJarvisSpeaking) {
-                                                    Icons.Rounded.GraphicEq
-                                                } else {
-                                                    Icons.Rounded.RecordVoiceOver
-                                                },
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = if (uiState.isJarvisSpeaking) {
-                                                    strings.jarvisSpeakingNow
-                                                } else {
-                                                    strings.jarvisSpeechModeOn
-                                                },
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Text(
-                                            text = strings.jarvisStopButton,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                }
-                            }
-
-                            AnimatedVisibility(visible = showSlashMenu) {
-                                SlashCommandPluginMenu(
-                                    commands = filteredSlashCommands,
-                                    isKhmer = isKhmerContext,
-                                    onSelectCommand = { item ->
-                                        val updated = SlashCommandHelper.applySlashCommand(
-                                            currentInput = uiState.inputText,
-                                            activeToken = activeSlashToken,
-                                            item = item
-                                        )
-                                        dismissedSlashForText = updated
-                                        onInputChanged(updated)
-                                    },
-                                    onDismiss = { dismissedSlashForText = uiState.inputText }
-                                )
-                            }
-
-                            // Bottom Chat Input Box with Subject Dropdown, Model Switcher, Drawing Mode, Voice & Stop
-                            ChatInputBar(
+                        if (messages.isEmpty() && !uiState.isGenerating) {
+                            WelcomeCurriculumDashboard(
                                 uiState = uiState,
                                 isKhmer = isKhmerContext,
-                                isSlashMenuVisible = showSlashMenu,
-                                onSubjectSelected = onSubjectSelected,
-                                onModelSelected = onModelSelected,
-                                onRefreshLiveModels = onRefreshLiveModels,
-                                onEssayLengthSelected = onEssayLengthSelected,
+                                enabledMcpCount = mcpConnectors.count { it.isEnabled },
+                                onOpenCurriculumSheet = {
+                                    countrySheetInitialTab = 2
+                                    showCountrySheet = true
+                                },
+                                onOpenUiSettings = {
+                                    settingsInitialTab = SettingsSidebarTab.UI
+                                    showSettingsPage = true
+                                },
+                                onOpenMcpSettings = {
+                                    settingsInitialTab = SettingsSidebarTab.MCP
+                                    showSettingsPage = true
+                                },
+                                onToggleSpeechMode = onToggleSpeechMode,
+                                onSelectSubject = onSubjectSelected,
                                 onToggleDrawingMode = onToggleDrawingMode,
-                                onInputChanged = { newText ->
-                                    dismissedSlashForText = null
-                                    onInputChanged(newText)
-                                },
-                                onSlashButtonClick = {
-                                    if (showSlashMenu) {
-                                        dismissedSlashForText = uiState.inputText
-                                    } else if (activeSlashToken != null) {
-                                        dismissedSlashForText = null
-                                    } else {
-                                        val current = uiState.inputText
-                                        val next = when {
-                                            current.isEmpty() -> "/"
-                                            current.last().isWhitespace() -> "$current/"
-                                            else -> "$current /"
-                                        }
-                                        dismissedSlashForText = null
-                                        onInputChanged(next)
-                                    }
-                                },
-                                onPlusClick = { showPlusMenuSheet = true },
-                                onVoiceRecordClick = onVoiceRecordClick,
-                                onStopGenerating = onStopGenerating,
-                                onCancelEditMessage = onCancelEditMessage,
-                                onClearAttachment = onClearAttachment,
-                                onSendClick = onSendMessage,
-                                onDismissError = onDismissError
+                                onSamplePromptClick = { subject, prompt ->
+                                    onSubjectSelected(subject)
+                                    onQuickPromptClick(prompt)
+                                }
                             )
-                        }
+                        } else {
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(messages, key = { it.id }) { msg ->
+                                    if (msg.role == "user") {
+                                        UserMessageBubble(
+                                            message = msg,
+                                            strings = strings,
+                                            onImageClick = { previewImagePath = it },
+                                            onCopyClick = { copied ->
+                                                clipboard.setText(AnnotatedString(copied))
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(strings.copiedToast)
+                                                }
+                                            },
+                                            onEditClick = onEditUserMessage
+                                        )
+                                    } else {
+                                        AssistantMessageBubble(
+                                            text = msg.text,
+                                            curriculumBadge = msg.curriculumBadge,
+                                            isError = msg.isError,
+                                            isStreaming = false,
+                                            strings = strings,
+                                            isThisMessageSpeaking = uiState.isJarvisSpeaking &&
+                                                uiState.speakingMessageId == msg.id,
+                                            onToggleSpeakClick = { onToggleSpeakMessage(msg) },
+                                            onImageClick = { previewImagePath = it },
+                                            onCopyClick = { copied ->
+                                                clipboard.setText(AnnotatedString(copied))
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(strings.copiedToast)
+                                                }
+                                            },
+                                            onFollowUpClick = { followUp ->
+                                                onQuickPromptClick(followUp)
+                                            }
+                                        )
+                                    }
+                                }
 
-                        MainContentTab.CREATE -> {
-                            Box(modifier = Modifier.weight(1f)) {
-                                CreateLessonTab(
-                                    uiState = uiState,
-                                    onTitleChanged = onCreateTitleChanged,
-                                    onSubjectSelected = onCreateSubjectSelected,
-                                    onModelSelected = onModelSelected,
-                                    onNotesChanged = onCreateNotesChanged,
-                                    onTargetPagesSelected = onCreateTargetPagesSelected,
-                                    onPickMultipleImagesClick = onPickCreateImagesClick,
-                                    onTakePhotoForCreateClick = onTakePhotoForCreateClick,
-                                    onRemoveImage = onRemoveCreateImage,
-                                    onPreviewImageClick = { previewImagePath = it },
-                                    onGenerateCleanPagesWithAi = onGenerateCreateWithAi,
-                                    onGeneratedContentChanged = onCreateGeneratedContentChanged,
-                                    onTogglePublic = onToggleCreatePublic,
-                                    onSubmitPost = onSubmitCreatePost
-                                )
+                                if (uiState.isGenerating) {
+                                    item(key = "streaming_bubble") {
+                                        val badgeCountry = uiState.customCountryName?.takeIf { it.isNotBlank() }
+                                            ?: uiState.country.nameEn
+                                        val badgeSubject = strings.subjectNames[uiState.selectedSubject]
+                                            ?: uiState.selectedSubject.name
+                                        AssistantMessageBubble(
+                                            text = uiState.streamingText,
+                                            curriculumBadge = "${uiState.country.flagEmoji} $badgeCountry • $badgeSubject",
+                                            isError = false,
+                                            isStreaming = true,
+                                            strings = strings,
+                                            onImageClick = { previewImagePath = it },
+                                            onCopyClick = {},
+                                            onFollowUpClick = {}
+                                        )
+                                    }
+                                }
                             }
                         }
+                    }
 
-                        MainContentTab.ONLINE_LIST -> {
-                            Box(modifier = Modifier.weight(1f)) {
-                                OnlineListTab(
-                                    strings = strings,
-                                    currentUserId = uiState.currentUser?.id,
-                                    publicPosts = publicPosts,
-                                    myPosts = myPosts,
-                                    noticeMessage = uiState.onlineListNotice,
-                                    onSaveToMemory = onSavePublicPostToMemory,
-                                    onToggleVisibility = onTogglePostVisibility,
-                                    onDeletePost = onDeleteCreatedPost,
-                                    onPreviewImageClick = { previewImagePath = it },
-                                    onClearNotice = onClearOnlineListNotice
+                    if (uiState.isGenerating) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp),
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+
+                    AnimatedVisibility(visible = uiState.isSpeechModeEnabled || uiState.isJarvisSpeaking) {
+                        Surface(
+                            onClick = onToggleSpeechMode,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("jarvis_active_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = if (uiState.isJarvisSpeaking) {
+                                            Icons.Rounded.GraphicEq
+                                        } else {
+                                            Icons.Rounded.RecordVoiceOver
+                                        },
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (uiState.isJarvisSpeaking) {
+                                            strings.jarvisSpeakingNow
+                                        } else {
+                                            "${strings.jarvisSpeechModeOn} • ${strings.jarvisSpeechModeDesc}"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = strings.jarvisStopButton,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.error
                                 )
                             }
                         }
                     }
+
+                    AnimatedVisibility(visible = showSlashMenu) {
+                        SlashCommandPluginMenu(
+                            commands = filteredSlashCommands,
+                            isKhmer = isKhmerContext,
+                            onSelectCommand = { item ->
+                                val updated = SlashCommandHelper.applySlashCommand(
+                                    currentInput = uiState.inputText,
+                                    activeToken = activeSlashToken,
+                                    item = item
+                                )
+                                dismissedSlashForText = updated
+                                onInputChanged(updated)
+                            },
+                            onDismiss = { dismissedSlashForText = uiState.inputText }
+                        )
+                    }
+
+                    // Bottom Chat Input Box with Subject Dropdown, Model Switcher, Drawing Mode, Voice & Stop
+                    ChatInputBar(
+                        uiState = uiState,
+                        isKhmer = isKhmerContext,
+                        isSlashMenuVisible = showSlashMenu,
+                        onSubjectSelected = onSubjectSelected,
+                        onModelSelected = onModelSelected,
+                        onRefreshLiveModels = onRefreshLiveModels,
+                        onEssayLengthSelected = onEssayLengthSelected,
+                        onToggleDrawingMode = onToggleDrawingMode,
+                        onInputChanged = { newText ->
+                            dismissedSlashForText = null
+                            onInputChanged(newText)
+                        },
+                        onSlashButtonClick = {
+                            if (showSlashMenu) {
+                                dismissedSlashForText = uiState.inputText
+                            } else if (activeSlashToken != null) {
+                                dismissedSlashForText = null
+                            } else {
+                                val current = uiState.inputText
+                                val next = when {
+                                    current.isEmpty() -> "/"
+                                    current.last().isWhitespace() -> "$current/"
+                                    else -> "$current /"
+                                }
+                                dismissedSlashForText = null
+                                onInputChanged(next)
+                            }
+                        },
+                        onPlusClick = { showPlusMenuSheet = true },
+                        onVoiceRecordClick = onVoiceRecordClick,
+                        onStopGenerating = onStopGenerating,
+                        onCancelEditMessage = onCancelEditMessage,
+                        onClearAttachment = onClearAttachment,
+                        onSendClick = onSendMessage,
+                        onDismissError = onDismissError
+                    )
                 }
             }
         }
 
-        // Smooth Left-to-Right Slide Animation for Saved Chats & Lesson Memory
+        // Smooth Left-to-Right Slide Animation for Saved Chats
         AnimatedVisibility(
             visible = showHistoryPanel,
             enter = slideInHorizontally(animationSpec = tween(320)) { -it } + fadeIn(tween(240)),
             exit = slideOutHorizontally(animationSpec = tween(260)) { -it } + fadeOut(tween(200))
         ) {
-            HistoryAndMemoryPanel(
+            SavedChatsPanel(
                 sessions = sessions,
-                lessonMemories = lessonMemories,
                 activeSessionId = uiState.activeSessionId,
                 strings = strings,
-                isImportingMemory = uiState.isImportingMemory,
                 onSelectSession = onOpenSession,
                 onDeleteSession = onDeleteSession,
                 onNewChat = onNewChat,
-                onImportLessonFileClick = onImportLessonFileClick,
-                onImportLessonUrlClick = onImportLessonUrlClick,
-                onDeleteLessonMemory = onDeleteLessonMemory,
                 onDismiss = { showHistoryPanel = false }
             )
         }
 
-        // Smooth Left-to-Right Slide Animation for Full-Screen Settings Page
+        // Smooth Left-to-Right Slide Animation for Full-Screen Sidebar Settings Page
         AnimatedVisibility(
             visible = showSettingsPage,
             enter = slideInHorizontally(animationSpec = tween(340)) { -it } + fadeIn(tween(260)),
             exit = slideOutHorizontally(animationSpec = tween(280)) { -it } + fadeOut(tween(220))
         ) {
             SettingsScreen(
+                initialSidebarTab = settingsInitialTab,
                 strings = strings,
                 languageCode = uiState.languageCode,
                 selectedUiTheme = uiState.selectedUiTheme,
+                christmasBackgroundEnabled = uiState.christmasBackgroundEnabled,
                 drawingModeEnabled = uiState.drawingModeEnabled,
-                webSearchHost = uiState.webSearchHost,
                 selectedModelId = uiState.selectedModelId,
                 availableLiveModels = uiState.availableLiveModels,
                 isLoadingLiveModels = uiState.isLoadingLiveModels,
@@ -782,13 +727,13 @@ fun SolverScreen(
                 isCheckingKey = uiState.isCheckingKey,
                 linkCheckResult = uiState.linkCheckResult,
                 isCheckingLink = uiState.isCheckingLink,
-                lessonMemories = lessonMemories,
-                isImportingMemory = uiState.isImportingMemory,
-                memoryStatusMessage = uiState.memoryStatusMessage,
-                memoryErrorMessage = uiState.memoryErrorMessage,
+                mcpConnectors = mcpConnectors,
+                testingMcpConnectorId = uiState.testingMcpConnectorId,
+                mcpActionStatus = uiState.mcpActionStatus,
+                mcpActionError = uiState.mcpActionError,
                 onSelectUiTheme = onUiThemeSelected,
+                onToggleChristmasBackground = onToggleChristmasBackground,
                 onToggleDrawingMode = onToggleDrawingMode,
-                onSelectWebSearchHost = onWebSearchHostSelected,
                 onSelectModel = onModelSelected,
                 onRefreshLiveModels = onRefreshLiveModels,
                 onSelectEssayLength = onEssayLengthSelected,
@@ -797,9 +742,12 @@ fun SolverScreen(
                 onClearApiKey = onClearApiKey,
                 onVerifyCurrentKey = onVerifyApiKey,
                 onCheckAndGetKeyLink = onCheckGetKeyLink,
-                onImportLessonFileClick = onImportLessonFileClick,
-                onImportLessonUrlClick = onImportLessonUrlClick,
-                onDeleteLessonMemory = onDeleteLessonMemory,
+                onAddBrowserMcpConnector = onAddBrowserMcpConnector,
+                onAddCustomMcpConnector = onAddCustomMcpConnector,
+                onToggleMcpConnectorEnabled = onToggleMcpConnectorEnabled,
+                onTestMcpConnector = onTestMcpConnector,
+                onDeleteMcpConnector = onDeleteMcpConnector,
+                onClearMcpNotice = onClearMcpNotice,
                 onOpenCountryLanguageSettings = {
                     countrySheetInitialTab = 0
                     showCountrySheet = true
@@ -863,7 +811,10 @@ fun SolverScreen(
             strings = strings,
             languageCode = uiState.languageCode,
             onSelectLanguage = onLanguageSelected,
-            onOpenSettingsForApiKey = { showSettingsPage = true },
+            onOpenSettingsForApiKey = {
+                settingsInitialTab = SettingsSidebarTab.API
+                showSettingsPage = true
+            },
             onOkDismiss = onDismissTutorial
         )
     }
@@ -905,83 +856,46 @@ fun SolverScreen(
 }
 
 @Composable
-private fun MainContentsTabRow(
-    activeTab: MainContentTab,
-    publicCount: Int,
-    strings: com.example.data.curriculum.LocalizedUiStrings,
-    onSelectTab: (MainContentTab) -> Unit
-) {
-    val headerBg = AppTheme.colors.headerContainer
-    val headerMid = AppTheme.colors.headerGradientMid
-    val accent = AppTheme.colors.headerAccent
-
+private fun ChristmasWorkspaceBackdrop(isDark: Boolean) {
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(headerBg, headerMid)
-                )
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .fillMaxSize()
+            .testTag("christmas_workspace_backdrop")
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = Color.White.copy(alpha = 0.09f),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                val tabs = listOf(
-                    Triple(MainContentTab.CHAT, strings.tabChat, Icons.Rounded.Forum),
-                    Triple(MainContentTab.CREATE, strings.tabCreate, Icons.Rounded.PostAdd),
-                    Triple(
-                        MainContentTab.ONLINE_LIST,
-                        if (publicCount > 0) "${strings.tabOnlineList} ($publicCount)" else strings.tabOnlineList,
-                        Icons.Rounded.Public
+        Image(
+            painter = painterResource(id = R.drawable.img_christmas_bg),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    MaterialTheme.colorScheme.background.copy(
+                        alpha = if (isDark) 0.58f else 0.78f
                     )
                 )
-                tabs.forEach { (tab, label, icon) ->
-                    val isSelected = tab == activeTab
-                    Surface(
-                        onClick = { onSelectTab(tab) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) accent else Color.Transparent,
-                        shadowElevation = if (isSelected) 3.dp else 0.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                            .testTag("main_tab_${tab.name.lowercase()}")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = label,
-                                tint = if (isSelected) headerBg else Color.White.copy(alpha = 0.9f),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.size(5.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
-                                ),
-                                color = if (isSelected) headerBg else Color.White.copy(alpha = 0.92f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
+        )
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val flakes = listOf(
+                Triple(0.08f, 0.08f, 5f),
+                Triple(0.22f, 0.14f, 3.5f),
+                Triple(0.38f, 0.05f, 4.5f),
+                Triple(0.55f, 0.12f, 3f),
+                Triple(0.74f, 0.07f, 5.5f),
+                Triple(0.90f, 0.16f, 4f),
+                Triple(0.14f, 0.85f, 4.5f),
+                Triple(0.86f, 0.82f, 5f),
+                Triple(0.93f, 0.45f, 3.5f),
+                Triple(0.06f, 0.52f, 3.5f)
+            )
+            flakes.forEach { (fx, fy, radiusPx) ->
+                drawCircle(
+                    color = Color.White.copy(alpha = if (isDark) 0.34f else 0.48f),
+                    radius = radiusPx.dp.toPx() * 0.45f,
+                    center = Offset(size.width * fx, size.height * fy)
+                )
             }
         }
     }
@@ -991,9 +905,11 @@ private fun MainContentsTabRow(
 private fun WelcomeCurriculumDashboard(
     uiState: SolverUiState,
     isKhmer: Boolean,
-    memoryCount: Int,
+    enabledMcpCount: Int,
     onOpenCurriculumSheet: () -> Unit,
-    onOpenSettingsPage: () -> Unit,
+    onOpenUiSettings: () -> Unit,
+    onOpenMcpSettings: () -> Unit,
+    onToggleSpeechMode: () -> Unit,
     onSelectSubject: (SubjectCategory) -> Unit,
     onToggleDrawingMode: (Boolean) -> Unit,
     onSamplePromptClick: (SubjectCategory, String) -> Unit
@@ -1007,7 +923,7 @@ private fun WelcomeCurriculumDashboard(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // Redesigned Hero Studio Banner
+        // Redesigned Hero Studio Banner with Christmas Update badge
         item {
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -1017,7 +933,9 @@ private fun WelcomeCurriculumDashboard(
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_scholar_banner),
+                        painter = painterResource(
+                            id = if (uiState.christmasBackgroundEnabled) R.drawable.img_christmas_bg else R.drawable.img_scholar_banner
+                        ),
                         contentDescription = strings.appTitle,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -1031,7 +949,7 @@ private fun WelcomeCurriculumDashboard(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        AppTheme.colors.headerContainer.copy(alpha = 0.35f),
+                                        AppTheme.colors.headerContainer.copy(alpha = 0.40f),
                                         AppTheme.colors.heroOverlayBottom
                                     )
                                 )
@@ -1048,7 +966,7 @@ private fun WelcomeCurriculumDashboard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            onClick = onOpenSettingsPage,
+                            onClick = onOpenUiSettings,
                             shape = RoundedCornerShape(10.dp),
                             color = AppTheme.colors.headerContainer.copy(alpha = 0.85f),
                             border = BorderStroke(1.dp, AppTheme.colors.headerAccent.copy(alpha = 0.7f)),
@@ -1060,13 +978,17 @@ private fun WelcomeCurriculumDashboard(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Palette,
+                                    imageVector = if (uiState.christmasBackgroundEnabled) Icons.Rounded.AcUnit else Icons.Rounded.Palette,
                                     contentDescription = null,
                                     tint = AppTheme.colors.headerAccent,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = if (isKhmer) uiState.selectedUiTheme.styleTagKm else uiState.selectedUiTheme.styleTagEn,
+                                    text = if (uiState.christmasBackgroundEnabled) {
+                                        strings.christmasBgBadge
+                                    } else {
+                                        if (isKhmer) uiState.selectedUiTheme.styleTagKm else uiState.selectedUiTheme.styleTagEn
+                                    },
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = Color.White,
                                     maxLines = 1
@@ -1219,37 +1141,91 @@ private fun WelcomeCurriculumDashboard(
             }
         }
 
-        // Quick Lesson Memory card shortcut
+        // Quick MCP Connectors & AI Speaking Mode Feature Strip
         item {
-            Surface(
-                onClick = onOpenSettingsPage,
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Surface(
+                    onClick = onOpenMcpSettings,
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dashboard_mcp_shortcut")
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoStories,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${strings.lessonMemoryTitle} ($memoryCount)",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Hub,
+                            contentDescription = strings.settingsTabMcp,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
-                        Text(
-                            text = strings.lessonMemorySubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${strings.settingsTabMcp} ($enabledMcpCount)",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = strings.mcpAddConnectButton,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                val isSpeechOn = uiState.isSpeechModeEnabled || uiState.isJarvisSpeaking
+                Surface(
+                    onClick = onToggleSpeechMode,
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isSpeechOn) AppTheme.colors.headerContainer
+                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSpeechOn) AppTheme.colors.headerAccent
+                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dashboard_speaking_mode_shortcut")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isSpeechOn) Icons.Rounded.RecordVoiceOver else Icons.Rounded.VoiceOverOff,
+                            contentDescription = strings.jarvisSpeechModeOn,
+                            tint = if (isSpeechOn) AppTheme.colors.headerAccent else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isSpeechOn) strings.jarvisSpeechModeOn else strings.jarvisSpeechModeOff,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (isSpeechOn) AppTheme.colors.headerAccent else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = strings.jarvisSpeechModeDesc,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSpeechOn) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

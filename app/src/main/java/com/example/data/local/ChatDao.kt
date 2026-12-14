@@ -35,21 +35,6 @@ interface ChatDao {
     @Query("DELETE FROM chat_sessions WHERE id = :sessionId")
     suspend fun deleteSessionById(sessionId: Long)
 
-    @Query("SELECT * FROM lesson_memories ORDER BY createdAt DESC")
-    fun getAllLessonMemories(): Flow<List<LessonMemoryEntity>>
-
-    @Query("SELECT * FROM lesson_memories ORDER BY createdAt DESC")
-    suspend fun getAllLessonMemoriesOnce(): List<LessonMemoryEntity>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertLessonMemory(memory: LessonMemoryEntity): Long
-
-    @Query("DELETE FROM lesson_memories WHERE id = :memoryId")
-    suspend fun deleteLessonMemory(memoryId: Long)
-
-    @Query("DELETE FROM lesson_memories")
-    suspend fun clearAllLessonMemories()
-
     // Local Accounts (without Firebase)
     @Query("SELECT * FROM local_users WHERE email = :email LIMIT 1")
     suspend fun getUserByEmail(email: String): LocalUserEntity?
@@ -66,22 +51,22 @@ interface ChatDao {
     @Query("UPDATE local_users SET name = :name, profileImagePath = :profileImagePath WHERE id = :userId")
     suspend fun updateUserProfile(userId: Long, name: String, profileImagePath: String?)
 
-    @Query("UPDATE created_lesson_posts SET authorName = :authorName, authorAvatarPath = :authorAvatarPath WHERE authorUserId = :userId")
-    suspend fun syncAuthorProfileOnPosts(userId: Long, authorName: String, authorAvatarPath: String?)
+    // MCP Connectors (Browser Connectors & Custom MCP Servers)
+    @Query("SELECT * FROM mcp_connectors ORDER BY createdAt DESC, id DESC")
+    fun getAllMcpConnectors(): Flow<List<McpConnectorEntity>>
 
-    // Created Lessons / Online Public List
-    @Query("SELECT * FROM created_lesson_posts WHERE isPublic = 1 ORDER BY createdAt DESC")
-    fun getPublicCreatedPosts(): Flow<List<CreatedLessonPostEntity>>
-
-    @Query("SELECT * FROM created_lesson_posts WHERE authorUserId = :userId ORDER BY createdAt DESC")
-    fun getCreatedPostsByAuthor(userId: Long): Flow<List<CreatedLessonPostEntity>>
+    @Query("SELECT * FROM mcp_connectors WHERE isEnabled = 1 ORDER BY createdAt DESC, id DESC")
+    suspend fun getEnabledMcpConnectorsOnce(): List<McpConnectorEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertCreatedPost(post: CreatedLessonPostEntity): Long
+    suspend fun insertMcpConnector(connector: McpConnectorEntity): Long
 
-    @Query("UPDATE created_lesson_posts SET isPublic = :isPublic WHERE id = :postId AND authorUserId = :authorUserId")
-    suspend fun updateCreatedPostVisibility(postId: Long, authorUserId: Long, isPublic: Boolean)
+    @Query("UPDATE mcp_connectors SET isEnabled = :enabled WHERE id = :connectorId")
+    suspend fun setMcpConnectorEnabled(connectorId: Long, enabled: Boolean)
 
-    @Query("DELETE FROM created_lesson_posts WHERE id = :postId AND authorUserId = :authorUserId")
-    suspend fun deleteCreatedPost(postId: Long, authorUserId: Long)
+    @Query("UPDATE mcp_connectors SET lastStatusNote = :statusNote WHERE id = :connectorId")
+    suspend fun updateMcpConnectorStatus(connectorId: Long, statusNote: String?)
+
+    @Query("DELETE FROM mcp_connectors WHERE id = :connectorId")
+    suspend fun deleteMcpConnector(connectorId: Long)
 }

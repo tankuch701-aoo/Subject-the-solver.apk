@@ -39,11 +39,6 @@ import com.example.ui.theme.AppTheme
 import com.example.ui.theme.HomeworkSolverTheme
 import java.io.File
 
-private enum class CameraCaptureTarget {
-    CHAT,
-    CREATE
-}
-
 class MainActivity : ComponentActivity() {
 
     private val viewModel: SolverViewModel by viewModels()
@@ -58,22 +53,16 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val messages by viewModel.messages.collectAsStateWithLifecycle()
             val sessions by viewModel.sessions.collectAsStateWithLifecycle()
-            val lessonMemories by viewModel.lessonMemories.collectAsStateWithLifecycle()
-            val publicPosts by viewModel.publicPosts.collectAsStateWithLifecycle()
-            val myPosts by viewModel.myPosts.collectAsStateWithLifecycle()
+            val mcpConnectors by viewModel.mcpConnectors.collectAsStateWithLifecycle()
 
             var pendingCameraFile by remember { mutableStateOf<File?>(null) }
-            var pendingCameraTarget by remember { mutableStateOf(CameraCaptureTarget.CHAT) }
 
             val takePictureLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.TakePicture()
             ) { success ->
                 val file = pendingCameraFile
                 if (success && file != null) {
-                    when (pendingCameraTarget) {
-                        CameraCaptureTarget.CHAT -> viewModel.onCameraPhotoCaptured(file)
-                        CameraCaptureTarget.CREATE -> viewModel.addCreateCameraPhoto(file)
-                    }
+                    viewModel.onCameraPhotoCaptured(file)
                 } else {
                     file?.delete()
                 }
@@ -101,8 +90,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            fun launchCameraFor(target: CameraCaptureTarget) {
-                pendingCameraTarget = target
+            fun launchChatCamera() {
                 val hasCamera = ContextCompat.checkSelfPermission(
                     context,
                     Manifest.permission.CAMERA
@@ -139,32 +127,10 @@ class MainActivity : ComponentActivity() {
                 uri?.let { viewModel.onAuthProfilePhotoPicked(it) }
             }
 
-            val createMultiImagePickerLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.PickMultipleVisualMedia(10)
-            ) { uris ->
-                if (uris.isNotEmpty()) {
-                    viewModel.addCreateImagesFromUris(uris)
-                }
-            }
-
-            val createMultiDocFallbackLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.OpenMultipleDocuments()
-            ) { uris ->
-                if (uris.isNotEmpty()) {
-                    viewModel.addCreateImagesFromUris(uris)
-                }
-            }
-
             val filePickerLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocument()
             ) { uri ->
                 uri?.let { viewModel.onUriPicked(it) }
-            }
-
-            val lessonFilePickerLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.OpenDocument()
-            ) { uri ->
-                uri?.let { viewModel.importLessonFromFileUri(it) }
             }
 
             fun launchProfilePhotoPicker() {
@@ -381,10 +347,7 @@ class MainActivity : ComponentActivity() {
                             uiState = uiState,
                             messages = messages,
                             sessions = sessions,
-                            lessonMemories = lessonMemories,
-                            publicPosts = publicPosts,
-                            myPosts = myPosts,
-                            onTabSelected = viewModel::selectMainTab,
+                            mcpConnectors = mcpConnectors,
                             onInputChanged = viewModel::onInputTextChanged,
                             onSendMessage = { viewModel.sendMessage() },
                             onQuickPromptClick = { prompt -> viewModel.sendMessage(overridePrompt = prompt) },
@@ -398,10 +361,10 @@ class MainActivity : ComponentActivity() {
                             onGradeSelected = viewModel::selectGradeLevel,
                             onToggleAutoSolve = viewModel::setAutoSolveOnAttach,
                             onUiThemeSelected = viewModel::selectUiTheme,
+                            onToggleChristmasBackground = viewModel::setChristmasBackgroundEnabled,
                             onToggleDrawingMode = viewModel::setDrawingModeEnabled,
-                            onWebSearchHostSelected = viewModel::selectWebSearchHost,
                             onClearAttachment = viewModel::clearPendingAttachment,
-                            onTakePhotoClick = { launchCameraFor(CameraCaptureTarget.CHAT) },
+                            onTakePhotoClick = ::launchChatCamera,
                             onChoosePhotoClick = {
                                 runCatching {
                                     photoPickerLauncher.launch(
@@ -420,15 +383,6 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             },
-                            onImportLessonFileClick = {
-                                runCatching {
-                                    lessonFilePickerLauncher.launch(
-                                        arrayOf("text/*", "application/pdf", "image/*")
-                                    )
-                                }
-                            },
-                            onImportLessonUrlClick = viewModel::importLessonFromUrl,
-                            onDeleteLessonMemory = viewModel::deleteLessonMemory,
                             onNewChat = viewModel::startNewSession,
                             onOpenSession = viewModel::openSession,
                             onDeleteSession = viewModel::deleteSession,
@@ -440,29 +394,12 @@ class MainActivity : ComponentActivity() {
                             onClearApiKey = viewModel::clearApiKey,
                             onVerifyApiKey = viewModel::verifyApiKey,
                             onCheckGetKeyLink = viewModel::checkAndPrepareGetKeyLink,
-                            onCreateTitleChanged = viewModel::updateCreateTitle,
-                            onCreateSubjectSelected = viewModel::updateCreateSubject,
-                            onCreateNotesChanged = viewModel::updateCreateNotes,
-                            onCreateTargetPagesSelected = viewModel::updateCreateTargetPages,
-                            onPickCreateImagesClick = {
-                                runCatching {
-                                    createMultiImagePickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                }.onFailure {
-                                    runCatching { createMultiDocFallbackLauncher.launch(arrayOf("image/*")) }
-                                }
-                            },
-                            onTakePhotoForCreateClick = { launchCameraFor(CameraCaptureTarget.CREATE) },
-                            onRemoveCreateImage = viewModel::removeCreateImage,
-                            onGenerateCreateWithAi = viewModel::generateCreateLessonWithAi,
-                            onCreateGeneratedContentChanged = viewModel::updateCreateGeneratedContent,
-                            onToggleCreatePublic = viewModel::updateCreatePublicFlag,
-                            onSubmitCreatePost = viewModel::submitCreatedPost,
-                            onSavePublicPostToMemory = viewModel::savePublicPostToLessonMemory,
-                            onTogglePostVisibility = viewModel::togglePostVisibility,
-                            onDeleteCreatedPost = viewModel::deleteCreatedPost,
-                            onClearOnlineListNotice = viewModel::clearOnlineListNotice,
+                            onAddBrowserMcpConnector = viewModel::addBrowserConnector,
+                            onAddCustomMcpConnector = viewModel::addCustomMcpConnector,
+                            onToggleMcpConnectorEnabled = viewModel::toggleMcpConnectorEnabled,
+                            onTestMcpConnector = viewModel::testMcpConnector,
+                            onDeleteMcpConnector = viewModel::deleteMcpConnector,
+                            onClearMcpNotice = viewModel::clearMcpNotice,
                             onPickProfilePhoto = ::launchProfilePhotoPicker,
                             onSignInAccount = viewModel::signInLocalAccount,
                             onSignUpAccount = { name, email, pwd, confirm ->
