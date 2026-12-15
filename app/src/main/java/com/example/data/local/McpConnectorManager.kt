@@ -4,11 +4,13 @@ import com.example.data.curriculum.RegionPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.ConnectionSpec
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetAddress
 import java.net.URI
@@ -32,7 +34,14 @@ data class McpCustomIconOption(
 
 data class McpConnectionCheckResult(
     val isSuccess: Boolean,
-    val statusMessage: String
+    val statusMessage: String,
+    val discoveredTools: List<String> = emptyList()
+)
+
+private data class DiscoveredMcpTool(
+    val name: String,
+    val description: String,
+    val firstParamKey: String?
 )
 
 object McpConnectorManager {
@@ -47,6 +56,9 @@ object McpConnectorManager {
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    private const val PROTOCOL_VERSION = "2024-11-05"
+    private const val CLIENT_NAME = "KhmerGPT"
+    private const val CLIENT_VERSION = "1.7.8"
 
     val browserPlatformPresets: List<BrowserPlatformPreset> = listOf(
         BrowserPlatformPreset(
@@ -191,130 +203,413 @@ object McpConnectorManager {
         }.getOrDefault(false)
     }
 
-    suspend fun testConnector(connector: McpConnectorEntity): McpConnectionCheckResult =
-        withContext(Dispatchers.IO) {
-            val urlCheck = validateMcpUrl(connector.url)
-            val safeUrl = urlCheck.getOrElse { err ->
+    fun extractJsonCandidateFromSseOrBody(rawBody: String): String? {
+        val trimmed = rawBody.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+            return trimmed
+        }
+        val lines = trimmed.lines()
+        val dataBuffer = StringBuilder()
+        var lastCandidate: String? = null
+        for (line in lines) {
+            val clean = line.trim()
+            if (clean.startsWith("data:")) {
+                val payload = clean.removePrefix("data:").trim()
+                if (payload.isNotEmpty() && payload != "[DONE]") {
+                    dataBuffer.append(payload)
+                    val current = dataBuffer.toString().trim()
+                    if (current.startsWith("{") && current.endsWith("}")) {
+                        lastCandidate = current
+                        dataBuffer.clear()
+                    }
+                }
+            } else if (clean.isEmpty() && dataBuffer.isNotEmpty()) {
+                val current = dataBuffer.toString().trim()
+                if (current.startsWith("{") && current.endsWith("}")) {
+                    lastCandidate = current
+                }
+                dataBuffer.clear()
+            }
+        }
+        if (lastCandidate == null && dataBuffer.isNotEmpty()) {
+            val current = dataBuffer.toString().trim()
+            if (current.startsWith("{") && current.endsWith("}")) {
+                lastCandidate = current
+            }
+        }
+        return lastCandidate
+    }
+
+    fun extractJsonRpcPayload(rawBody: String): JSONObject? {
+        val candidate = extractJsonCandidateFromSseOrBody(rawBody) ?: return null
+        return runCatching { JSONObject(candidate) }.getOrNull()
+    }
+
+    private fun postJsonRpc(
+        endpointUrl: String,
+        method: String,
+        params: JSONObject? = null,
+        id: Int? = 1,
+        sessionId: String? = null,
+        bearerToken: String? = null
+    ): Triple<Int, JSONObject?, String?> {
+        val bodyJson = JSONObject().apply {
+            put("jsonrpc", "2.0")
+            if (id != null) put("id", id)
+            put("method", method)
+            if (params != null) put("params", params)
+        }.toString()
+
+        val builder = Request.Builder()
+            .url(endpointUrl)
+            .post(bodyJson.toRequestBody(jsonMediaType))
+            .header("Accept", "application/json, text/event-stream")
+            .header("Content-Type", "application/json")
+            .header("User-Agent", "$CLIENT_NAME-MCP-Client/$CLIENT_VERSION")
+
+        if (!sessionId.isNullOrBlank()) {
+            builder.header("Mcp-Session-Id", sessionId)
+        }
+        if (!bearerToken.isNullOrBlank()) {
+            builder.header("Authorization", "Bearer $bearerToken")
+        }
+
+        client.newCall(builder.build()).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            val newSession = resp.header("Mcp-Session-Id")?.takeIf { it.isNotBlank() } ?: sessionId
+            val json = extractJsonRpcPayload(raw)
+            return Triple(resp.code, json, newSession)
+        }
+    }
+
+    private fun parseToolsList(json: JSONObject?): List<DiscoveredMcpTool> {
+        val toolsArr = json?.optJSONObject("result")?.optJSONArray("tools") ?: return emptyList()
+        val list = mutableListOf<DiscoveredMcpTool>()
+        for (i in 0 until toolsArr.length()) {
+            val obj = toolsArr.optJSONObject(i) ?: continue
+            val name = obj.optString("name", "").trim()
+            if (name.isEmpty()) continue
+            val desc = obj.optString("description", "").trim()
+            val props = obj.optJSONObject("inputSchema")?.optJSONObject("properties")
+            val candidateKeys = listOf("query", "q", "prompt", "question", "text", "input", "topic", "search", "message")
+            val matchedKey = candidateKeys.firstOrNull { props?.has(it) == true }
+                ?: props?.keys()?.asSequence()?.firstOrNull()
+            list.add(DiscoveredMcpTool(name = name, description = desc, firstParamKey = matchedKey))
+        }
+        return list
+    }
+
+    suspend fun testConnector(
+        connector: McpConnectorEntity,
+        bearerToken: String? = null
+    ): McpConnectionCheckResult = withContext(Dispatchers.IO) {
+        if (connector.useOAuth && !connector.oauthVerified) {
+            return@withContext McpConnectionCheckResult(
+                isSuccess = false,
+                statusMessage = "OAuth required: match token from Token tab first."
+            )
+        }
+
+        val activeToken = if (connector.useOAuth) bearerToken?.takeIf { it.isNotBlank() } else null
+        val mcpUrlRaw = connector.effectiveMcpEndpoint
+        val normalUrlRaw = connector.effectiveServerEndpoint
+
+        val notes = mutableListOf<String>()
+        val discoveredToolNames = mutableListOf<String>()
+        var anySuccess = false
+
+        if (mcpUrlRaw.isNotBlank()) {
+            val mcpUrl = validateMcpUrl(mcpUrlRaw).getOrElse { err ->
                 return@withContext McpConnectionCheckResult(
                     isSuccess = false,
-                    statusMessage = err.localizedMessage ?: "Invalid HTTPS URL"
+                    statusMessage = err.localizedMessage ?: "Invalid MCP Server URL"
                 )
             }
+            try {
+                val initParams = JSONObject().apply {
+                    put("protocolVersion", PROTOCOL_VERSION)
+                    put("capabilities", JSONObject())
+                    put("clientInfo", JSONObject().apply {
+                        put("name", CLIENT_NAME)
+                        put("version", CLIENT_VERSION)
+                    })
+                }
+                val (initCode, initJson, sessionId) = postJsonRpc(
+                    endpointUrl = mcpUrl,
+                    method = "initialize",
+                    params = initParams,
+                    id = 1,
+                    bearerToken = activeToken
+                )
 
-            if (connector.isBrowserConnector) {
-                return@withContext try {
-                    val req = Request.Builder()
-                        .url(safeUrl)
-                        .head()
-                        .header("User-Agent", "HomeworkSolver-MCP-Connector/1.7.44")
-                        .build()
-                    client.newCall(req).execute().use { resp ->
-                        if (resp.code in 200..499) {
-                            McpConnectionCheckResult(
-                                isSuccess = true,
-                                statusMessage = "Browser Helper Ready (HTTPS ${resp.code})"
-                            )
-                        } else {
-                            McpConnectionCheckResult(
-                                isSuccess = false,
-                                statusMessage = "Host returned HTTP ${resp.code}"
-                            )
-                        }
+                if (initCode in 200..299 && initJson != null && !initJson.has("error")) {
+                    anySuccess = true
+                    val serverName = initJson.optJSONObject("result")
+                        ?.optJSONObject("serverInfo")
+                        ?.optString("name")
+                        ?.takeIf { it.isNotBlank() } ?: "MCP Server"
+
+                    // Send MCP notifications/initialized notification
+                    runCatching {
+                        postJsonRpc(
+                            endpointUrl = mcpUrl,
+                            method = "notifications/initialized",
+                            params = JSONObject(),
+                            id = null,
+                            sessionId = sessionId,
+                            bearerToken = activeToken
+                        )
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    McpConnectionCheckResult(
-                        isSuccess = false,
-                        statusMessage = e.localizedMessage ?: "Connection check failed"
+
+                    // Discover real MCP tools
+                    val (toolsCode, toolsJson, _) = runCatching {
+                        postJsonRpc(
+                            endpointUrl = mcpUrl,
+                            method = "tools/list",
+                            params = JSONObject(),
+                            id = 2,
+                            sessionId = sessionId,
+                            bearerToken = activeToken
+                        )
+                    }.getOrElse { Triple(0, null, sessionId) }
+
+                    val tools = if (toolsCode in 200..299) parseToolsList(toolsJson) else emptyList()
+                    discoveredToolNames.addAll(tools.map { it.name })
+                    val toolsInfo = if (tools.isNotEmpty()) {
+                        "${tools.size} tools (${tools.take(3).joinToString { it.name }})"
+                    } else {
+                        "JSON-RPC ready"
+                    }
+                    notes.add("MCP Connected: $serverName • $toolsInfo")
+                } else {
+                    val rpcErr = initJson?.optJSONObject("error")?.optString("message")
+                    notes.add(
+                        if (!rpcErr.isNullOrBlank()) "MCP error ($initCode): $rpcErr"
+                        else "MCP HTTP $initCode"
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notes.add("MCP connect error: ${e.localizedMessage ?: "unreachable"}")
             }
+        }
 
-            // Custom MCP Server URL: attempt JSON-RPC 2.0 `initialize` probe, with HTTPS GET fallback
-            val initPayload = JSONObject().apply {
-                put("jsonrpc", "2.0")
-                put("id", 1)
-                put("method", "initialize")
-                put("params", JSONObject().apply {
-                    put("protocolVersion", "2024-11-05")
-                    put("clientInfo", JSONObject().apply {
-                        put("name", "HomeworkSolverKH")
-                        put("version", "1.7.44")
-                    })
-                })
-            }.toString()
-
-            return@withContext try {
-                val postReq = Request.Builder()
-                    .url(safeUrl)
-                    .post(initPayload.toRequestBody(jsonMediaType))
-                    .header("Accept", "application/json, text/event-stream")
-                    .header("User-Agent", "HomeworkSolver-MCP-Client/1.7.44")
-                    .build()
-
-                client.newCall(postReq).execute().use { resp ->
-                    val rawBody = resp.body?.string().orEmpty()
-                    if (resp.isSuccessful) {
-                        val serverName = runCatching {
-                            JSONObject(rawBody)
-                                .optJSONObject("result")
-                                ?.optJSONObject("serverInfo")
-                                ?.optString("name")
-                        }.getOrNull()?.takeIf { it.isNotBlank() }
-
-                        McpConnectionCheckResult(
-                            isSuccess = true,
-                            statusMessage = if (serverName != null) {
-                                "MCP Connected: $serverName (HTTP ${resp.code})"
-                            } else {
-                                "MCP Server Verified (HTTP ${resp.code})"
-                            }
-                        )
-                    } else if (resp.code == 405 || resp.code == 404) {
-                        val getReq = Request.Builder()
-                            .url(safeUrl)
-                            .get()
-                            .header("Accept", "application/json, text/event-stream, text/html")
-                            .build()
-                        client.newCall(getReq).execute().use { getResp ->
-                            if (getResp.code in 200..399) {
-                                McpConnectionCheckResult(
-                                    isSuccess = true,
-                                    statusMessage = "Endpoint Reachable (HTTP ${getResp.code})"
-                                )
-                            } else {
-                                McpConnectionCheckResult(
-                                    isSuccess = false,
-                                    statusMessage = "Server responded HTTP ${getResp.code}"
-                                )
-                            }
-                        }
+        if (normalUrlRaw.isNotBlank()) {
+            val safeServerUrl = validateMcpUrl(normalUrlRaw).getOrElse { err ->
+                return@withContext McpConnectionCheckResult(
+                    isSuccess = false,
+                    statusMessage = err.localizedMessage ?: "Invalid Server URL"
+                )
+            }
+            try {
+                val reqBuilder = Request.Builder()
+                    .url(safeServerUrl)
+                    .get()
+                    .header("Accept", "application/json, text/plain, text/html")
+                    .header("User-Agent", "$CLIENT_NAME-Connector/$CLIENT_VERSION")
+                if (!activeToken.isNullOrBlank()) {
+                    reqBuilder.header("Authorization", "Bearer $activeToken")
+                }
+                client.newCall(reqBuilder.build()).execute().use { resp ->
+                    val ok = resp.code in 200..399 || (connector.isBrowserConnector && resp.code in 200..499)
+                    if (ok) {
+                        anySuccess = true
+                        val label = if (connector.isBrowserConnector) "Browser Ready" else "Server URL OK"
+                        notes.add("$label (HTTP ${resp.code})")
                     } else {
-                        McpConnectionCheckResult(
-                            isSuccess = false,
-                            statusMessage = "MCP server responded HTTP ${resp.code}"
-                        )
+                        notes.add("Server URL HTTP ${resp.code}")
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                McpConnectionCheckResult(
-                    isSuccess = false,
-                    statusMessage = e.localizedMessage ?: "Failed to connect to MCP server"
-                )
+                notes.add("Server URL error: ${e.localizedMessage ?: "failed"}")
             }
         }
 
+        val combinedNote = notes.joinToString(" | ").ifBlank { "No valid endpoint configured" }
+        McpConnectionCheckResult(
+            isSuccess = anySuccess,
+            statusMessage = combinedNote,
+            discoveredTools = discoveredToolNames
+        )
+    }
+
+    suspend fun executeActiveConnectorsForQuery(
+        connectors: List<McpConnectorEntity>,
+        userQuery: String,
+        bearerToken: String? = null
+    ): String = withContext(Dispatchers.IO) {
+        val active = connectors.filter { it.isEnabled && (!it.useOAuth || it.oauthVerified) }
+        if (active.isEmpty()) return@withContext ""
+
+        val sections = mutableListOf<String>()
+        val browserHelpers = mutableListOf<String>()
+
+        for (conn in active.take(4)) {
+            if (conn.isBrowserConnector) {
+                browserHelpers.add("- ${conn.name} [Browser Helper] (${conn.primaryDisplayUrl})")
+                continue
+            }
+
+            val token = if (conn.useOAuth) bearerToken?.takeIf { it.isNotBlank() } else null
+            val mcpUrl = conn.effectiveMcpEndpoint
+            val serverUrl = conn.effectiveServerEndpoint
+            val connOutputs = mutableListOf<String>()
+
+            if (mcpUrl.isNotBlank()) {
+                val validMcp = validateMcpUrl(mcpUrl).getOrNull()
+                if (validMcp != null) {
+                    withTimeoutOrNull(6500L) {
+                        runCatching {
+                            val initParams = JSONObject().apply {
+                                put("protocolVersion", PROTOCOL_VERSION)
+                                put("capabilities", JSONObject())
+                                put("clientInfo", JSONObject().apply {
+                                    put("name", CLIENT_NAME)
+                                    put("version", CLIENT_VERSION)
+                                })
+                            }
+                            val (initCode, initJson, sessionId) = postJsonRpc(
+                                endpointUrl = validMcp,
+                                method = "initialize",
+                                params = initParams,
+                                id = 1,
+                                bearerToken = token
+                            )
+                            if (initCode in 200..299 && initJson != null && !initJson.has("error")) {
+                                runCatching {
+                                    postJsonRpc(
+                                        endpointUrl = validMcp,
+                                        method = "notifications/initialized",
+                                        params = JSONObject(),
+                                        id = null,
+                                        sessionId = sessionId,
+                                        bearerToken = token
+                                    )
+                                }
+                                val (_, toolsJson, _) = postJsonRpc(
+                                    endpointUrl = validMcp,
+                                    method = "tools/list",
+                                    params = JSONObject(),
+                                    id = 2,
+                                    sessionId = sessionId,
+                                    bearerToken = token
+                                )
+                                val tools = parseToolsList(toolsJson)
+                                if (tools.isNotEmpty()) {
+                                    connOutputs.add("MCP Tools: ${tools.joinToString { it.name }}")
+                                    // Call the first compatible query tool with real arguments
+                                    val callable = tools.firstOrNull { it.firstParamKey != null } ?: tools.first()
+                                    val args = JSONObject().apply {
+                                        if (callable.firstParamKey != null) {
+                                            put(callable.firstParamKey, userQuery.take(300))
+                                        }
+                                    }
+                                    val (callCode, callJson, _) = postJsonRpc(
+                                        endpointUrl = validMcp,
+                                        method = "tools/call",
+                                        params = JSONObject().apply {
+                                            put("name", callable.name)
+                                            put("arguments", args)
+                                        },
+                                        id = 3,
+                                        sessionId = sessionId,
+                                        bearerToken = token
+                                    )
+                                    if (callCode in 200..299 && callJson != null) {
+                                        val contentArr = callJson.optJSONObject("result")?.optJSONArray("content")
+                                        val textJoined = extractToolContentText(contentArr)
+                                        if (textJoined.isNotBlank()) {
+                                            connOutputs.add("Live MCP Tool [${callable.name}] Output:\n${textJoined.take(1200)}")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (serverUrl.isNotBlank()) {
+                val validServer = validateMcpUrl(serverUrl).getOrNull()
+                if (validServer != null) {
+                    withTimeoutOrNull(5000L) {
+                        runCatching {
+                            val reqBuilder = Request.Builder()
+                                .url(validServer)
+                                .get()
+                                .header("Accept", "application/json, text/plain, text/html")
+                                .header("User-Agent", "$CLIENT_NAME-ServerConnector/$CLIENT_VERSION")
+                            if (!token.isNullOrBlank()) {
+                                reqBuilder.header("Authorization", "Bearer $token")
+                            }
+                            client.newCall(reqBuilder.build()).execute().use { resp ->
+                                if (resp.isSuccessful) {
+                                    val snippet = cleanServerResponseSnippet(resp.body?.string().orEmpty())
+                                    if (snippet.isNotBlank()) {
+                                        connOutputs.add("Live Server URL (${validServer}) Data:\n$snippet")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (connOutputs.isNotEmpty()) {
+                sections.add("[Connector: ${conn.name}]\n${connOutputs.joinToString("\n")}")
+            } else {
+                sections.add("- ${conn.name} (${conn.primaryDisplayUrl})")
+            }
+        }
+
+        if (sections.isEmpty() && browserHelpers.isEmpty()) return@withContext ""
+        buildString {
+            appendLine("ACTIVE REAL MCP & SERVER CONNECTORS CONTEXT:")
+            browserHelpers.forEach { appendLine(it) }
+            sections.forEach { appendLine(it) }
+        }.trim()
+    }
+
+    private fun extractToolContentText(contentArr: JSONArray?): String {
+        if (contentArr == null) return ""
+        val parts = mutableListOf<String>()
+        for (i in 0 until contentArr.length()) {
+            val item = contentArr.optJSONObject(i) ?: continue
+            val txt = item.optString("text", "").trim()
+            if (txt.isNotEmpty()) parts.add(txt)
+        }
+        return parts.joinToString("\n")
+    }
+
+    private fun cleanServerResponseSnippet(raw: String): String {
+        val stripped = raw
+            .replace(Regex("""<script[\s\S]*?</script>""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""<style[\s\S]*?</style>""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""<[^>]+>"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        return stripped.take(900)
+    }
+
     fun formatEnabledConnectorsForPrompt(connectors: List<McpConnectorEntity>): String {
-        val enabled = connectors.filter { it.isEnabled }
+        val enabled = connectors.filter { it.isEnabled && (!it.useOAuth || it.oauthVerified) }
         if (enabled.isEmpty()) return ""
         return buildString {
             appendLine("ACTIVE USER MCP & HELPER CONNECTORS:")
             enabled.take(8).forEach { conn ->
-                val kind = if (conn.isBrowserConnector) "Browser Helper" else "Custom MCP Server"
-                appendLine("- ${conn.name} [$kind] (${conn.url})")
+                val kind = when {
+                    conn.isBrowserConnector -> "Browser Helper"
+                    conn.effectiveMcpEndpoint.isNotBlank() && conn.effectiveServerEndpoint.isNotBlank() ->
+                        "Custom MCP + Server URL"
+                    conn.effectiveMcpEndpoint.isNotBlank() -> "Custom MCP Server"
+                    else -> "Server URL"
+                }
+                val auth = if (conn.useOAuth) " [OAuth Bearer]" else ""
+                appendLine("- ${conn.name} [$kind$auth] (${conn.primaryDisplayUrl})")
             }
         }.trim()
     }

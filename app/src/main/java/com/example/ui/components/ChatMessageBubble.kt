@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.StopCircle
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
@@ -304,7 +304,7 @@ fun AssistantMessageBubble(
                                 imageVector = if (isThisMessageSpeaking) {
                                     Icons.Rounded.StopCircle
                                 } else {
-                                    Icons.Rounded.VolumeUp
+                                    Icons.AutoMirrored.Rounded.VolumeUp
                                 },
                                 contentDescription = if (isThisMessageSpeaking) {
                                     strings.jarvisStopButton
@@ -411,9 +411,9 @@ private fun WebSearchReferenceCard(
     val localFile = remember(imageCard.localPath) {
         imageCard.localPath.takeIf { it.isNotBlank() }?.let { File(it) }
     }
-    val hasLocalFile = localFile?.exists() == true
+    val hasLocalFile = localFile != null && localFile.exists()
     val previewTarget = if (hasLocalFile) imageCard.localPath else imageCard.imageUrl
-    val modelAny: Any = if (hasLocalFile) localFile!! else imageCard.imageUrl
+    val modelAny: Any = if (hasLocalFile && localFile != null) localFile else imageCard.imageUrl
 
     val difficultyColor = when (imageCard.difficultyId) {
         "easy" -> MaterialTheme.colorScheme.tertiaryContainer

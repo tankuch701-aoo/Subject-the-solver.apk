@@ -27,6 +27,8 @@ data class UserPreferences(
     val gradeLevel: GradeLevel,
     val selectedSubject: SubjectCategory,
     val autoSolveOnAttach: Boolean,
+    val apiKeyMode: ApiKeyProfileMode,
+    val normalGeminiApiKey: String,
     val customGeminiApiKey: String,
     val selectedModelId: String,
     val essayLength: KhmerEssayLength,
@@ -34,8 +36,17 @@ data class UserPreferences(
     val hideOnboardingTutorial: Boolean,
     val selectedUiTheme: AppUiTheme,
     val drawingModeEnabled: Boolean,
-    val christmasBackgroundEnabled: Boolean
-)
+    val christmasBackgroundEnabled: Boolean,
+    val generatedAccessToken: String,
+    val oauthTokenVerified: Boolean,
+    val authUseOAuth: Boolean
+) {
+    val activeApiKeyInput: String
+        get() = when (apiKeyMode) {
+            ApiKeyProfileMode.CUSTOM_API_KEY -> customGeminiApiKey
+            ApiKeyProfileMode.NORMAL_GEMINI -> normalGeminiApiKey
+        }
+}
 
 class PreferencesRepository(private val context: Context) {
     private object Keys {
@@ -45,7 +56,9 @@ class PreferencesRepository(private val context: Context) {
         val GRADE_LEVEL = stringPreferencesKey("grade_level")
         val SELECTED_SUBJECT = stringPreferencesKey("selected_subject")
         val AUTO_SOLVE_ON_ATTACH = booleanPreferencesKey("auto_solve_on_attach")
-        val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
+        val API_KEY_MODE = stringPreferencesKey("api_key_profile_mode")
+        val NORMAL_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key") // Preserves pre-existing saved normal key
+        val CUSTOM_OVERRIDE_API_KEY = stringPreferencesKey("custom_override_api_key")
         val SELECTED_MODEL_ID = stringPreferencesKey("selected_model_id")
         val ESSAY_LENGTH = stringPreferencesKey("khmer_essay_length")
         val LOGGED_IN_USER_ID = longPreferencesKey("logged_in_user_id")
@@ -53,6 +66,9 @@ class PreferencesRepository(private val context: Context) {
         val UI_THEME_ID = stringPreferencesKey("ui_theme_id")
         val DRAWING_MODE_ENABLED = booleanPreferencesKey("drawing_mode_enabled")
         val CHRISTMAS_BACKGROUND_ENABLED = booleanPreferencesKey("christmas_background_enabled")
+        val OAUTH_ACCESS_TOKEN = stringPreferencesKey("oauth_access_token")
+        val OAUTH_TOKEN_VERIFIED = booleanPreferencesKey("oauth_token_verified")
+        val AUTH_USE_OAUTH = booleanPreferencesKey("auth_use_oauth")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -70,8 +86,14 @@ class PreferencesRepository(private val context: Context) {
             ?: GradeLevel.UPPER_SECONDARY
         val subject = SubjectCategory.fromId(prefs[Keys.SELECTED_SUBJECT])
         val autoSolve = prefs[Keys.AUTO_SOLVE_ON_ATTACH] ?: true
-        val rawStoredApiKey = prefs[Keys.CUSTOM_GEMINI_API_KEY]?.trim().orEmpty()
-        val customApiKey = GeminiApiClient.sanitizeApiKey(ApiKeyCrypto.decrypt(rawStoredApiKey))
+        val keyMode = ApiKeyProfileMode.fromId(prefs[Keys.API_KEY_MODE])
+
+        val rawNormalKey = prefs[Keys.NORMAL_GEMINI_API_KEY]?.trim().orEmpty()
+        val normalApiKey = GeminiApiClient.sanitizeApiKey(ApiKeyCrypto.decrypt(rawNormalKey))
+
+        val rawCustomKey = prefs[Keys.CUSTOM_OVERRIDE_API_KEY]?.trim().orEmpty()
+        val customApiKey = GeminiApiClient.sanitizeApiKey(ApiKeyCrypto.decrypt(rawCustomKey))
+
         val modelId = GeminiModelCatalog.sanitizeOrMigrateModelId(prefs[Keys.SELECTED_MODEL_ID])
         val essayLength = KhmerEssayLength.fromId(prefs[Keys.ESSAY_LENGTH])
         val loggedInUserId = prefs[Keys.LOGGED_IN_USER_ID]?.takeIf { it > 0L }
@@ -80,6 +102,11 @@ class PreferencesRepository(private val context: Context) {
         val drawingMode = prefs[Keys.DRAWING_MODE_ENABLED] ?: true
         val christmasBg = prefs[Keys.CHRISTMAS_BACKGROUND_ENABLED] ?: true
 
+        val rawToken = prefs[Keys.OAUTH_ACCESS_TOKEN]?.trim().orEmpty()
+        val generatedToken = OAuthTokenManager.sanitizeToken(ApiKeyCrypto.decrypt(rawToken))
+        val tokenVerified = (prefs[Keys.OAUTH_TOKEN_VERIFIED] ?: false) && generatedToken.isNotEmpty()
+        val authUseOAuth = prefs[Keys.AUTH_USE_OAUTH] ?: false
+
         UserPreferences(
             countryCode = safeCountry,
             customCountryName = customCountry,
@@ -87,6 +114,8 @@ class PreferencesRepository(private val context: Context) {
             gradeLevel = grade,
             selectedSubject = subject,
             autoSolveOnAttach = autoSolve,
+            apiKeyMode = keyMode,
+            normalGeminiApiKey = normalApiKey,
             customGeminiApiKey = customApiKey,
             selectedModelId = modelId,
             essayLength = essayLength,
@@ -94,7 +123,10 @@ class PreferencesRepository(private val context: Context) {
             hideOnboardingTutorial = hideTutorial,
             selectedUiTheme = uiTheme,
             drawingModeEnabled = drawingMode,
-            christmasBackgroundEnabled = christmasBg
+            christmasBackgroundEnabled = christmasBg,
+            generatedAccessToken = generatedToken,
+            oauthTokenVerified = tokenVerified,
+            authUseOAuth = authUseOAuth
         )
     }
 
@@ -139,13 +171,30 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun updateApiKeyMode(mode: ApiKeyProfileMode) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.API_KEY_MODE] = mode.id
+        }
+    }
+
+    suspend fun updateNormalGeminiApiKey(apiKey: String) {
+        val cleaned = GeminiApiClient.sanitizeApiKey(apiKey)
+        context.dataStore.edit { prefs ->
+            if (cleaned.isEmpty()) {
+                prefs.remove(Keys.NORMAL_GEMINI_API_KEY)
+            } else {
+                prefs[Keys.NORMAL_GEMINI_API_KEY] = ApiKeyCrypto.encrypt(cleaned)
+            }
+        }
+    }
+
     suspend fun updateCustomGeminiApiKey(apiKey: String) {
         val cleaned = GeminiApiClient.sanitizeApiKey(apiKey)
         context.dataStore.edit { prefs ->
             if (cleaned.isEmpty()) {
-                prefs.remove(Keys.CUSTOM_GEMINI_API_KEY)
+                prefs.remove(Keys.CUSTOM_OVERRIDE_API_KEY)
             } else {
-                prefs[Keys.CUSTOM_GEMINI_API_KEY] = ApiKeyCrypto.encrypt(cleaned)
+                prefs[Keys.CUSTOM_OVERRIDE_API_KEY] = ApiKeyCrypto.encrypt(cleaned)
             }
         }
     }
@@ -194,6 +243,34 @@ class PreferencesRepository(private val context: Context) {
     suspend fun updateChristmasBackgroundEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.CHRISTMAS_BACKGROUND_ENABLED] = enabled
+        }
+    }
+
+    suspend fun updateGeneratedAccessToken(token: String) {
+        val cleaned = OAuthTokenManager.sanitizeToken(token)
+        context.dataStore.edit { prefs ->
+            if (cleaned.isEmpty()) {
+                prefs.remove(Keys.OAUTH_ACCESS_TOKEN)
+                prefs[Keys.OAUTH_TOKEN_VERIFIED] = false
+            } else {
+                prefs[Keys.OAUTH_ACCESS_TOKEN] = ApiKeyCrypto.encrypt(cleaned)
+                prefs[Keys.OAUTH_TOKEN_VERIFIED] = false
+            }
+        }
+    }
+
+    suspend fun setOAuthTokenVerified(verified: Boolean, useOAuth: Boolean? = null) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.OAUTH_TOKEN_VERIFIED] = verified
+            if (useOAuth != null) {
+                prefs[Keys.AUTH_USE_OAUTH] = useOAuth
+            }
+        }
+    }
+
+    suspend fun updateAuthUseOAuth(useOAuth: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.AUTH_USE_OAUTH] = useOAuth
         }
     }
 }

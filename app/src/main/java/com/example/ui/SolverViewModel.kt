@@ -24,6 +24,7 @@ import com.example.data.curriculum.LocalizedUiStrings
 import com.example.data.curriculum.RegionPolicy
 import com.example.data.curriculum.SlashCommandHelper
 import com.example.data.curriculum.SubjectCategory
+import com.example.data.local.ApiKeyProfileMode
 import com.example.data.local.AppDatabase
 import com.example.data.local.AppSecurityGuard
 import com.example.data.local.AttachmentStorage
@@ -33,6 +34,7 @@ import com.example.data.local.ChatSessionEntity
 import com.example.data.local.LocalUserEntity
 import com.example.data.local.McpConnectorEntity
 import com.example.data.local.McpConnectorManager
+import com.example.data.local.OAuthTokenManager
 import com.example.data.local.PasswordHasher
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.PreparedAttachment
@@ -77,7 +79,11 @@ data class SolverUiState(
     val thailandBlockedNotice: Boolean = false,
     val curriculumDeepDiveText: String? = null,
     val isLoadingCurriculumDeepDive: Boolean = false,
+    val apiKeyMode: ApiKeyProfileMode = ApiKeyProfileMode.NORMAL_GEMINI,
+    val normalGeminiApiKey: String = "",
+    val customOverrideApiKey: String = "",
     val customGeminiApiKey: String = "",
+    val showOnlyFreeModels: Boolean = false,
     val activeKeySource: ApiKeySource = ApiKeySource.NONE,
     val keyCheckResult: ApiKeyCheckResult? = null,
     val isCheckingKey: Boolean = false,
@@ -86,10 +92,17 @@ data class SolverUiState(
     val availableLiveModels: List<DiscoveredGeminiModel> = emptyList(),
     val isLoadingLiveModels: Boolean = false,
     val liveModelsError: String? = null,
-    // MCP Connectors Status
+    // MCP Connectors Status & Logo Upload
     val testingMcpConnectorId: Long? = null,
     val mcpActionError: String? = null,
     val mcpActionStatus: String? = null,
+    val pendingCustomMcpLogoPath: String? = null,
+    // OAuth & Token Studio
+    val generatedAccessToken: String = "",
+    val oauthTokenVerified: Boolean = false,
+    val authUseOAuth: Boolean = false,
+    val tokenActionNotice: String? = null,
+    val tokenActionError: String? = null,
     // Local Account Auth (Without Firebase)
     val isAuthLoaded: Boolean = false,
     val currentUser: LocalUserEntity? = null,
@@ -106,7 +119,13 @@ data class SolverUiState(
     val isSpeechModeEnabled: Boolean = false,
     val isJarvisSpeaking: Boolean = false,
     val speakingMessageId: Long? = null
-)
+) {
+    val activeApiKeyInput: String
+        get() = when (apiKeyMode) {
+            ApiKeyProfileMode.CUSTOM_API_KEY -> customOverrideApiKey
+            ApiKeyProfileMode.NORMAL_GEMINI -> normalGeminiApiKey
+        }
+}
 
 class SolverViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -118,7 +137,12 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
     private val googleSearcher = GoogleArtImageSearcher(application)
     private val jarvisSpeaker = JarvisVoiceSpeaker(
         context = application,
-        mainScope = viewModelScope
+        mainScope = viewModelScope,
+        geminiClient = geminiClient,
+        apiKeyProvider = { _uiState.value.activeApiKeyInput },
+        onSpeechNotice = { notice ->
+            _uiState.update { it.copy(errorNotice = notice) }
+        }
     ) { isSpeaking, msgId ->
         _uiState.update {
             it.copy(
@@ -171,7 +195,8 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     prefsRepo.setLoggedInUserId(null)
                 }
 
-                val resolvedEffectiveKey = geminiClient.resolveEffectiveApiKey(prefs.customGeminiApiKey)
+                val activeKeyInput = prefs.activeApiKeyInput
+                val resolvedEffectiveKey = geminiClient.resolveEffectiveApiKey(activeKeyInput)
                 _uiState.update { state ->
                     val shouldShowTutorial = user != null &&
                         !prefs.hideOnboardingTutorial &&
@@ -190,9 +215,15 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         essayLength = prefs.essayLength,
                         strings = AppStrings.forLanguage(prefs.languageCode),
                         sortedSubjects = CurriculumCatalog.sortedSubjectsForCountry(country),
-                        customGeminiApiKey = prefs.customGeminiApiKey,
-                        activeKeySource = geminiClient.resolveKeySource(prefs.customGeminiApiKey),
-                        isApiKeyMissing = !geminiClient.hasValidApiKey(prefs.customGeminiApiKey),
+                        apiKeyMode = prefs.apiKeyMode,
+                        normalGeminiApiKey = prefs.normalGeminiApiKey,
+                        customOverrideApiKey = prefs.customGeminiApiKey,
+                        customGeminiApiKey = activeKeyInput,
+                        activeKeySource = geminiClient.resolveKeySource(activeKeyInput),
+                        isApiKeyMissing = !geminiClient.hasValidApiKey(activeKeyInput),
+                        generatedAccessToken = prefs.generatedAccessToken,
+                        oauthTokenVerified = prefs.oauthTokenVerified,
+                        authUseOAuth = prefs.authUseOAuth,
                         isAuthLoaded = true,
                         currentUser = user,
                         hideOnboardingTutorial = prefs.hideOnboardingTutorial,
@@ -202,7 +233,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
                 if (resolvedEffectiveKey.isNotEmpty() && lastLoadedModelsForKey != resolvedEffectiveKey) {
                     lastLoadedModelsForKey = resolvedEffectiveKey
-                    refreshAvailableModels(prefs.customGeminiApiKey)
+                    refreshAvailableModels(activeKeyInput)
                 } else if (resolvedEffectiveKey.isEmpty()) {
                     lastLoadedModelsForKey = null
                     _uiState.update { it.copy(availableLiveModels = emptyList(), liveModelsError = null) }
@@ -253,11 +284,69 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setAuthUseOAuth(useOAuth: Boolean) {
+        _uiState.update { it.copy(authUseOAuth = useOAuth, authError = null) }
+        viewModelScope.launch {
+            prefsRepo.updateAuthUseOAuth(useOAuth)
+        }
+    }
+
+    fun generateNewAccessToken() {
+        val newToken = OAuthTokenManager.generateAccessToken()
+        viewModelScope.launch {
+            prefsRepo.updateGeneratedAccessToken(newToken)
+            _uiState.update {
+                it.copy(
+                    generatedAccessToken = newToken,
+                    oauthTokenVerified = false,
+                    tokenActionNotice = if (it.languageCode.equals("km", ignoreCase = true)) {
+                        "បានបង្កើត Token ថ្មីរួចរាល់ — ចុចចម្លងដើម្បីប្រើ OAuth"
+                    } else {
+                        "Generated new Token — copy & match it to authorize OAuth."
+                    },
+                    tokenActionError = null
+                )
+            }
+        }
+    }
+
+    fun verifyTokenForOAuth(candidateToken: String): Boolean {
+        val state = _uiState.value
+        val matched = OAuthTokenManager.verifyTokenMatch(state.generatedAccessToken, candidateToken)
+        if (matched) {
+            viewModelScope.launch {
+                prefsRepo.setOAuthTokenVerified(verified = true)
+            }
+            _uiState.update {
+                it.copy(
+                    oauthTokenVerified = true,
+                    tokenActionNotice = it.strings.oauthSuccessBadge,
+                    tokenActionError = null
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    oauthTokenVerified = false,
+                    tokenActionNotice = null,
+                    tokenActionError = it.strings.oauthMismatchError
+                )
+            }
+        }
+        return matched
+    }
+
+    fun clearTokenNotice() {
+        _uiState.update { it.copy(tokenActionNotice = null, tokenActionError = null) }
+    }
+
     fun signUpLocalAccount(
         name: String,
         email: String,
         password: String,
         confirmPassword: String,
+        useOAuth: Boolean = _uiState.value.authUseOAuth,
+        tokenInput: String = "",
         profilePathOverride: String? = null
     ) {
         val cleanName = name.trim()
@@ -276,6 +365,10 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (password != confirmPassword) {
             _uiState.update { it.copy(authError = "Passwords do not match. Please confirm your password.") }
+            return
+        }
+        if (useOAuth && !OAuthTokenManager.verifyTokenMatch(_uiState.value.generatedAccessToken, tokenInput)) {
+            _uiState.update { it.copy(authError = it.strings.oauthMismatchError) }
             return
         }
 
@@ -307,12 +400,15 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 val createdUser = chatDao.getUserById(newId)
                 prefsRepo.setLoggedInUserId(newId)
+                prefsRepo.setOAuthTokenVerified(verified = useOAuth, useOAuth = useOAuth)
                 _uiState.update {
                     it.copy(
                         isAuthProcessing = false,
                         currentUser = createdUser,
                         pendingAuthProfilePath = null,
                         authError = null,
+                        authUseOAuth = useOAuth,
+                        oauthTokenVerified = useOAuth || it.oauthTokenVerified,
                         showTutorialPopup = !it.hideOnboardingTutorial && !hasDismissedTutorialThisSession
                     )
                 }
@@ -328,10 +424,19 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun signInLocalAccount(email: String, password: String) {
+    fun signInLocalAccount(
+        email: String,
+        password: String,
+        useOAuth: Boolean = _uiState.value.authUseOAuth,
+        tokenInput: String = ""
+    ) {
         val cleanEmail = email.trim().lowercase()
         if (cleanEmail.isBlank() || password.isBlank()) {
             _uiState.update { it.copy(authError = "Please enter both email and password.") }
+            return
+        }
+        if (useOAuth && !OAuthTokenManager.verifyTokenMatch(_uiState.value.generatedAccessToken, tokenInput)) {
+            _uiState.update { it.copy(authError = it.strings.oauthMismatchError) }
             return
         }
         viewModelScope.launch {
@@ -361,12 +466,15 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 prefsRepo.setLoggedInUserId(user.id)
+                prefsRepo.setOAuthTokenVerified(verified = useOAuth, useOAuth = useOAuth)
                 _uiState.update {
                     it.copy(
                         isAuthProcessing = false,
                         currentUser = user,
                         pendingAuthProfilePath = null,
                         authError = null,
+                        authUseOAuth = useOAuth,
+                        oauthTokenVerified = useOAuth || it.oauthTokenVerified,
                         showTutorialPopup = !it.hideOnboardingTutorial && !hasDismissedTutorialThisSession
                     )
                 }
@@ -418,7 +526,33 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(showTutorialPopup = true) }
     }
 
-    // --- MCP Connectors (Browser Connectors & Custom MCP Servers) ---
+    // --- MCP Connectors (Browser Connectors & Real Custom MCP + Server URLs) ---
+
+    fun onMcpCustomLogoPicked(uri: Uri) {
+        viewModelScope.launch {
+            AttachmentStorage.saveFromUri(getApplication(), uri)
+                .onSuccess { attachment ->
+                    if (!attachment.isImage) {
+                        _uiState.update {
+                            it.copy(mcpActionError = "Please choose an image file for connector logo.")
+                        }
+                        return@onSuccess
+                    }
+                    _uiState.update {
+                        it.copy(pendingCustomMcpLogoPath = attachment.localPath, mcpActionError = null)
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(mcpActionError = err.localizedMessage ?: "Failed to load logo image.")
+                    }
+                }
+        }
+    }
+
+    fun clearPendingMcpLogo() {
+        _uiState.update { it.copy(pendingCustomMcpLogoPath = null) }
+    }
 
     fun addBrowserConnector(preset: BrowserPlatformPreset) {
         val current = mcpConnectors.value
@@ -448,6 +582,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 name = preset.name,
                 connectorType = "browser",
                 url = preset.url,
+                serverUrl = preset.url,
                 iconKey = preset.iconKey,
                 description = desc,
                 isEnabled = true,
@@ -463,34 +598,97 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addCustomMcpConnector(name: String, rawUrl: String, iconKey: String, onSuccess: () -> Unit = {}) {
+    fun addCustomMcpConnector(
+        name: String,
+        mcpServerUrl: String,
+        serverUrl: String,
+        customLogoPath: String?,
+        useOAuth: Boolean,
+        oauthTokenInput: String,
+        iconKey: String,
+        onSuccess: () -> Unit = {}
+    ) {
         val validName = McpConnectorManager.validateConnectorName(name).getOrElse { err ->
             _uiState.update { it.copy(mcpActionError = err.localizedMessage ?: "Invalid connector name.", mcpActionStatus = null) }
             return
         }
-        val validUrl = McpConnectorManager.validateMcpUrl(rawUrl).getOrElse { err ->
-            _uiState.update { it.copy(mcpActionError = err.localizedMessage ?: "Invalid MCP server URL.", mcpActionStatus = null) }
+
+        val cleanMcp = mcpServerUrl.trim()
+        val cleanServer = serverUrl.trim()
+        if (cleanMcp.isEmpty() && cleanServer.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    mcpActionError = "Please enter an MCP Server URL and/or a normal Server URL.",
+                    mcpActionStatus = null
+                )
+            }
+            return
+        }
+
+        val validatedMcp = if (cleanMcp.isNotEmpty()) {
+            McpConnectorManager.validateMcpUrl(cleanMcp).getOrElse { err ->
+                _uiState.update { it.copy(mcpActionError = err.localizedMessage ?: "Invalid MCP Server URL.", mcpActionStatus = null) }
+                return
+            }
+        } else {
+            ""
+        }
+
+        val validatedServer = if (cleanServer.isNotEmpty()) {
+            McpConnectorManager.validateMcpUrl(cleanServer).getOrElse { err ->
+                _uiState.update { it.copy(mcpActionError = err.localizedMessage ?: "Invalid Server URL.", mcpActionStatus = null) }
+                return
+            }
+        } else {
+            ""
+        }
+
+        if (useOAuth && !OAuthTokenManager.verifyTokenMatch(_uiState.value.generatedAccessToken, oauthTokenInput)) {
+            _uiState.update {
+                it.copy(
+                    mcpActionError = it.strings.oauthMismatchError,
+                    mcpActionStatus = null
+                )
+            }
             return
         }
 
         viewModelScope.launch {
+            if (useOAuth) {
+                prefsRepo.setOAuthTokenVerified(verified = true)
+            }
+            val finalLogoPath = customLogoPath?.takeIf { it.isNotBlank() } ?: _uiState.value.pendingCustomMcpLogoPath
             val entity = McpConnectorEntity(
                 name = validName,
                 connectorType = "custom",
-                url = validUrl,
+                url = validatedMcp.ifBlank { validatedServer },
                 iconKey = iconKey.ifBlank { "hub" },
-                description = "Custom MCP Server",
+                description = if (validatedMcp.isNotBlank() && validatedServer.isNotBlank()) {
+                    "Real MCP + Server URL"
+                } else if (validatedMcp.isNotBlank()) {
+                    "Real MCP Server"
+                } else {
+                    "Normal Server URL"
+                },
                 isEnabled = true,
-                lastStatusNote = "Added (tap Test to verify)"
+                lastStatusNote = "Connecting...",
+                customLogoPath = finalLogoPath,
+                mcpServerUrl = validatedMcp,
+                serverUrl = validatedServer,
+                useOAuth = useOAuth,
+                oauthVerified = useOAuth
             )
-            chatDao.insertMcpConnector(entity)
+            val newId = chatDao.insertMcpConnector(entity)
             _uiState.update {
                 it.copy(
+                    pendingCustomMcpLogoPath = null,
+                    oauthTokenVerified = useOAuth || it.oauthTokenVerified,
                     mcpActionError = null,
-                    mcpActionStatus = "Custom MCP '$validName' added."
+                    mcpActionStatus = "Connector '$validName' added — testing live MCP/Server connection..."
                 )
             }
             onSuccess()
+            testMcpConnector(entity.copy(id = newId))
         }
     }
 
@@ -510,8 +708,16 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     mcpActionStatus = null
                 )
             }
-            val result = McpConnectorManager.testConnector(connector)
-            chatDao.updateMcpConnectorStatus(connector.id, result.statusMessage)
+            val result = McpConnectorManager.testConnector(
+                connector = connector,
+                bearerToken = _uiState.value.generatedAccessToken
+            )
+            chatDao.updateMcpConnectorInspection(
+                connectorId = connector.id,
+                statusNote = result.statusMessage,
+                toolsSummary = result.discoveredTools.joinToString(", "),
+                oauthVerified = connector.oauthVerified
+            )
             _uiState.update {
                 it.copy(
                     testingMcpConnectorId = null,
@@ -535,7 +741,35 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(mcpActionError = null, mcpActionStatus = null) }
     }
 
-    // --- Solver & Preferences Controls ---
+    // --- Solver, API Profile Dropdown & Preferences Controls ---
+
+    fun selectApiKeyMode(mode: ApiKeyProfileMode) {
+        lastLoadedModelsForKey = null
+        viewModelScope.launch {
+            prefsRepo.updateApiKeyMode(mode)
+            val newActiveKey = when (mode) {
+                ApiKeyProfileMode.CUSTOM_API_KEY -> _uiState.value.customOverrideApiKey
+                ApiKeyProfileMode.NORMAL_GEMINI -> _uiState.value.normalGeminiApiKey
+            }
+            _uiState.update {
+                it.copy(
+                    apiKeyMode = mode,
+                    customGeminiApiKey = newActiveKey,
+                    activeKeySource = geminiClient.resolveKeySource(newActiveKey),
+                    isApiKeyMissing = !geminiClient.hasValidApiKey(newActiveKey),
+                    keyCheckResult = null,
+                    liveModelsError = null
+                )
+            }
+            if (geminiClient.resolveEffectiveApiKey(newActiveKey).isNotEmpty()) {
+                refreshAvailableModels(newActiveKey)
+            }
+        }
+    }
+
+    fun toggleFreeModelsFilter(onlyFree: Boolean) {
+        _uiState.update { it.copy(showOnlyFreeModels = onlyFree) }
+    }
 
     fun selectModel(modelId: String) {
         val safeModel = GeminiModelCatalog.sanitizeOrMigrateModelId(modelId)
@@ -545,7 +779,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun refreshAvailableModels(candidateKey: String = _uiState.value.customGeminiApiKey) {
+    fun refreshAvailableModels(candidateKey: String = _uiState.value.activeApiKeyInput) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingLiveModels = true, liveModelsError = null) }
             geminiClient.fetchAvailableModels(candidateKey)
@@ -577,11 +811,18 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
     fun saveApiKey(rawKey: String) {
         val sanitized = GeminiApiClient.sanitizeApiKey(rawKey)
+        val currentMode = _uiState.value.apiKeyMode
         lastLoadedModelsForKey = null
         viewModelScope.launch {
-            prefsRepo.updateCustomGeminiApiKey(sanitized)
+            if (currentMode == ApiKeyProfileMode.CUSTOM_API_KEY) {
+                prefsRepo.updateCustomGeminiApiKey(sanitized)
+            } else {
+                prefsRepo.updateNormalGeminiApiKey(sanitized)
+            }
             _uiState.update {
                 it.copy(
+                    normalGeminiApiKey = if (currentMode == ApiKeyProfileMode.NORMAL_GEMINI) sanitized else it.normalGeminiApiKey,
+                    customOverrideApiKey = if (currentMode == ApiKeyProfileMode.CUSTOM_API_KEY) sanitized else it.customOverrideApiKey,
                     customGeminiApiKey = sanitized,
                     activeKeySource = geminiClient.resolveKeySource(sanitized),
                     isApiKeyMissing = !geminiClient.hasValidApiKey(sanitized),
@@ -596,18 +837,25 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     isApiKeyMissing = !geminiClient.hasValidApiKey(sanitized)
                 )
             }
-            if (result.isValid) {
+            if (result.isValid || geminiClient.resolveEffectiveApiKey(sanitized).isNotEmpty()) {
                 refreshAvailableModels(sanitized)
             }
         }
     }
 
     fun clearApiKey() {
+        val currentMode = _uiState.value.apiKeyMode
         lastLoadedModelsForKey = null
         viewModelScope.launch {
-            prefsRepo.updateCustomGeminiApiKey("")
+            if (currentMode == ApiKeyProfileMode.CUSTOM_API_KEY) {
+                prefsRepo.updateCustomGeminiApiKey("")
+            } else {
+                prefsRepo.updateNormalGeminiApiKey("")
+            }
             _uiState.update {
                 it.copy(
+                    normalGeminiApiKey = if (currentMode == ApiKeyProfileMode.NORMAL_GEMINI) "" else it.normalGeminiApiKey,
+                    customOverrideApiKey = if (currentMode == ApiKeyProfileMode.CUSTOM_API_KEY) "" else it.customOverrideApiKey,
                     customGeminiApiKey = "",
                     activeKeySource = geminiClient.resolveKeySource(""),
                     isApiKeyMissing = !geminiClient.hasValidApiKey(""),
@@ -621,16 +869,23 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
     fun verifyApiKey(candidateKey: String) {
         val sanitizedInput = GeminiApiClient.sanitizeApiKey(candidateKey)
-        val effectiveCandidate = sanitizedInput.ifEmpty { _uiState.value.customGeminiApiKey }
+        val currentMode = _uiState.value.apiKeyMode
+        val effectiveCandidate = sanitizedInput.ifEmpty { _uiState.value.activeApiKeyInput }
         viewModelScope.launch {
             _uiState.update { it.copy(isCheckingKey = true) }
             val result = geminiClient.verifyApiKey(effectiveCandidate)
-            if (result.isValid && sanitizedInput.isNotEmpty() && sanitizedInput != _uiState.value.customGeminiApiKey) {
-                prefsRepo.updateCustomGeminiApiKey(sanitizedInput)
+            if (result.isValid && sanitizedInput.isNotEmpty()) {
+                if (currentMode == ApiKeyProfileMode.CUSTOM_API_KEY) {
+                    prefsRepo.updateCustomGeminiApiKey(sanitizedInput)
+                } else {
+                    prefsRepo.updateNormalGeminiApiKey(sanitizedInput)
+                }
             }
             _uiState.update {
                 it.copy(
                     isCheckingKey = false,
+                    normalGeminiApiKey = if (result.isValid && sanitizedInput.isNotEmpty() && currentMode == ApiKeyProfileMode.NORMAL_GEMINI) sanitizedInput else it.normalGeminiApiKey,
+                    customOverrideApiKey = if (result.isValid && sanitizedInput.isNotEmpty() && currentMode == ApiKeyProfileMode.CUSTOM_API_KEY) sanitizedInput else it.customOverrideApiKey,
                     customGeminiApiKey = if (result.isValid && sanitizedInput.isNotEmpty()) sanitizedInput else it.customGeminiApiKey,
                     activeKeySource = if (result.isValid && sanitizedInput.isNotEmpty()) geminiClient.resolveKeySource(sanitizedInput) else it.activeKeySource,
                     keyCheckResult = result,
@@ -1035,7 +1290,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 val sessionId = ensureSession(effectivePrompt, state)
                 val history = chatDao.getMessagesForSessionOnce(sessionId)
                 val enabledMcps = chatDao.getEnabledMcpConnectorsOnce()
-                val mcpContext = McpConnectorManager.formatEnabledConnectorsForPrompt(enabledMcps)
+                val activeKey = state.activeApiKeyInput
 
                 val userMessage = ChatMessageEntity(
                     sessionId = sessionId,
@@ -1047,6 +1302,14 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 chatDao.insertMessage(userMessage)
                 chatDao.touchSession(sessionId, System.currentTimeMillis())
+
+                val mcpContext = McpConnectorManager.executeActiveConnectorsForQuery(
+                    connectors = enabledMcps,
+                    userQuery = parsedCommand.cleanPrompt,
+                    bearerToken = state.generatedAccessToken
+                ).ifBlank {
+                    McpConnectorManager.formatEnabledConnectorsForPrompt(enabledMcps)
+                }
 
                 val countryName = state.customCountryName?.takeIf { it.isNotBlank() } ?: state.country.nameEn
                 val subjectTitle = safeCustomSubject
@@ -1081,7 +1344,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         rawQuery = parsedCommand.webSearchQuery,
                         difficulty = parsedCommand.webSearchDifficulty,
                         isKhmer = isKhmerCtx,
-                        customApiKey = state.customGeminiApiKey,
+                        customApiKey = activeKey,
                         geminiClient = geminiClient
                     )
                     val candidate = searchRes.getOrElse { err ->
@@ -1090,7 +1353,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                     var webGuideText = ""
                     var usedModel = state.selectedModelId
                     geminiClient.streamArtWebSearchGuide(
-                        customApiKey = state.customGeminiApiKey,
+                        customApiKey = activeKey,
                         modelId = state.selectedModelId,
                         discoveredModelIds = state.availableLiveModels.map { it.id },
                         candidateImage = candidate,
@@ -1126,7 +1389,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 var finalText = ""
                 var resolvedModelUsed = state.selectedModelId
                 geminiClient.streamSolveProblem(
-                    customApiKey = state.customGeminiApiKey,
+                    customApiKey = activeKey,
                     modelId = state.selectedModelId,
                     discoveredModelIds = state.availableLiveModels.map { it.id },
                     history = history,
@@ -1205,7 +1468,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update { it.copy(isLoadingCurriculumDeepDive = true, errorNotice = null) }
             try {
                 val result = geminiClient.fetchCountryCurriculumAnalysis(
-                    customApiKey = state.customGeminiApiKey,
+                    customApiKey = state.activeApiKeyInput,
                     modelId = state.selectedModelId,
                     country = state.country,
                     customCountryName = state.customCountryName,

@@ -127,6 +127,18 @@ class MainActivity : ComponentActivity() {
                 uri?.let { viewModel.onAuthProfilePhotoPicked(it) }
             }
 
+            val mcpLogoPickerLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.PickVisualMedia()
+            ) { uri ->
+                uri?.let { viewModel.onMcpCustomLogoPicked(it) }
+            }
+
+            val mcpLogoDocFallbackLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                uri?.let { viewModel.onMcpCustomLogoPicked(it) }
+            }
+
             val filePickerLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocument()
             ) { uri ->
@@ -140,6 +152,16 @@ class MainActivity : ComponentActivity() {
                     )
                 }.onFailure {
                     runCatching { profileDocFallbackLauncher.launch(arrayOf("image/*")) }
+                }
+            }
+
+            fun launchMcpLogoPicker() {
+                runCatching {
+                    mcpLogoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                }.onFailure {
+                    runCatching { mcpLogoDocFallbackLauncher.launch(arrayOf("image/*")) }
                 }
             }
 
@@ -319,12 +341,18 @@ class MainActivity : ComponentActivity() {
                             isProcessing = uiState.isAuthProcessing,
                             authError = uiState.authError,
                             pendingProfilePhotoPath = uiState.pendingAuthProfilePath,
+                            authUseOAuth = uiState.authUseOAuth,
+                            generatedAccessToken = uiState.generatedAccessToken,
+                            onSetUseOAuth = viewModel::setAuthUseOAuth,
+                            onGenerateToken = viewModel::generateNewAccessToken,
                             onPickProfilePhoto = ::launchProfilePhotoPicker,
                             onSelectLanguage = viewModel::selectLanguage,
                             onOpenTutorial = { showPreAuthTutorial = true },
-                            onSignIn = viewModel::signInLocalAccount,
-                            onSignUp = { name, email, pwd, confirm ->
-                                viewModel.signUpLocalAccount(name, email, pwd, confirm)
+                            onSignIn = { email, pwd, useOAuth, token ->
+                                viewModel.signInLocalAccount(email, pwd, useOAuth, token)
+                            },
+                            onSignUp = { name, email, pwd, confirm, useOAuth, token ->
+                                viewModel.signUpLocalAccount(name, email, pwd, confirm, useOAuth, token)
                             },
                             onClearError = viewModel::clearAuthError
                         )
@@ -394,16 +422,26 @@ class MainActivity : ComponentActivity() {
                             onClearApiKey = viewModel::clearApiKey,
                             onVerifyApiKey = viewModel::verifyApiKey,
                             onCheckGetKeyLink = viewModel::checkAndPrepareGetKeyLink,
+                            onSelectApiKeyMode = viewModel::selectApiKeyMode,
+                            onToggleFreeModelsFilter = viewModel::toggleFreeModelsFilter,
+                            onPickMcpCustomLogo = ::launchMcpLogoPicker,
+                            onClearPendingMcpLogo = viewModel::clearPendingMcpLogo,
                             onAddBrowserMcpConnector = viewModel::addBrowserConnector,
                             onAddCustomMcpConnector = viewModel::addCustomMcpConnector,
                             onToggleMcpConnectorEnabled = viewModel::toggleMcpConnectorEnabled,
                             onTestMcpConnector = viewModel::testMcpConnector,
                             onDeleteMcpConnector = viewModel::deleteMcpConnector,
                             onClearMcpNotice = viewModel::clearMcpNotice,
+                            onSetAuthUseOAuth = viewModel::setAuthUseOAuth,
+                            onGenerateToken = viewModel::generateNewAccessToken,
+                            onVerifyToken = viewModel::verifyTokenForOAuth,
+                            onClearTokenNotice = viewModel::clearTokenNotice,
                             onPickProfilePhoto = ::launchProfilePhotoPicker,
-                            onSignInAccount = viewModel::signInLocalAccount,
-                            onSignUpAccount = { name, email, pwd, confirm ->
-                                viewModel.signUpLocalAccount(name, email, pwd, confirm)
+                            onSignInAccount = { email, pwd, useOAuth, token ->
+                                viewModel.signInLocalAccount(email, pwd, useOAuth, token)
+                            },
+                            onSignUpAccount = { name, email, pwd, confirm, useOAuth, token ->
+                                viewModel.signUpLocalAccount(name, email, pwd, confirm, useOAuth, token)
                             },
                             onSignOutAccount = viewModel::signOutLocalAccount,
                             onClearAuthError = viewModel::clearAuthError,

@@ -51,7 +51,7 @@ interface ChatDao {
     @Query("UPDATE local_users SET name = :name, profileImagePath = :profileImagePath WHERE id = :userId")
     suspend fun updateUserProfile(userId: Long, name: String, profileImagePath: String?)
 
-    // MCP Connectors (Browser Connectors & Custom MCP Servers)
+    // MCP Connectors (Browser Connectors & Custom MCP / Server URL Connectors)
     @Query("SELECT * FROM mcp_connectors ORDER BY createdAt DESC, id DESC")
     fun getAllMcpConnectors(): Flow<List<McpConnectorEntity>>
 
@@ -66,6 +66,19 @@ interface ChatDao {
 
     @Query("UPDATE mcp_connectors SET lastStatusNote = :statusNote WHERE id = :connectorId")
     suspend fun updateMcpConnectorStatus(connectorId: Long, statusNote: String?)
+
+    @Query(
+        "UPDATE mcp_connectors SET lastStatusNote = :statusNote, discoveredToolsJson = :toolsSummary, oauthVerified = :oauthVerified WHERE id = :connectorId"
+    )
+    suspend fun updateMcpConnectorInspection(
+        connectorId: Long,
+        statusNote: String?,
+        toolsSummary: String,
+        oauthVerified: Boolean
+    )
+
+    @Query("UPDATE mcp_connectors SET oauthVerified = :oauthVerified WHERE id = :connectorId")
+    suspend fun updateMcpConnectorOAuthVerified(connectorId: Long, oauthVerified: Boolean)
 
     @Query("DELETE FROM mcp_connectors WHERE id = :connectorId")
     suspend fun deleteMcpConnector(connectorId: Long)

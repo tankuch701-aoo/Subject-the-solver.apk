@@ -30,13 +30,19 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -58,8 +64,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -72,6 +81,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.curriculum.LocalizedUiStrings
 import com.example.data.local.LocalUserEntity
+import com.example.data.local.OAuthTokenManager
 import com.example.ui.theme.AppTheme
 import java.io.File
 
@@ -82,11 +92,15 @@ fun AuthGateScreen(
     isProcessing: Boolean,
     authError: String?,
     pendingProfilePhotoPath: String?,
+    authUseOAuth: Boolean,
+    generatedAccessToken: String,
+    onSetUseOAuth: (Boolean) -> Unit,
+    onGenerateToken: () -> Unit,
     onPickProfilePhoto: () -> Unit,
     onSelectLanguage: (String) -> Unit,
     onOpenTutorial: () -> Unit,
-    onSignIn: (email: String, password: String) -> Unit,
-    onSignUp: (name: String, email: String, password: String, confirmPassword: String) -> Unit,
+    onSignIn: (email: String, password: String, useOAuth: Boolean, tokenInput: String) -> Unit,
+    onSignUp: (name: String, email: String, password: String, confirmPassword: String, useOAuth: Boolean, tokenInput: String) -> Unit,
     onClearError: () -> Unit
 ) {
     val isKhmer = languageCode.equals("km", ignoreCase = true)
@@ -188,6 +202,10 @@ fun AuthGateScreen(
                     isProcessing = isProcessing,
                     authError = authError,
                     pendingProfilePhotoPath = pendingProfilePhotoPath,
+                    authUseOAuth = authUseOAuth,
+                    generatedAccessToken = generatedAccessToken,
+                    onSetUseOAuth = onSetUseOAuth,
+                    onGenerateToken = onGenerateToken,
                     onPickProfilePhoto = onPickProfilePhoto,
                     onSignIn = onSignIn,
                     onSignUp = onSignUp,
@@ -222,9 +240,13 @@ fun AccountProfileDialog(
     isProcessing: Boolean,
     authError: String?,
     pendingProfilePhotoPath: String?,
+    authUseOAuth: Boolean,
+    generatedAccessToken: String,
+    onSetUseOAuth: (Boolean) -> Unit,
+    onGenerateToken: () -> Unit,
     onPickProfilePhoto: () -> Unit,
-    onSignIn: (email: String, password: String) -> Unit,
-    onSignUp: (name: String, email: String, password: String, confirmPassword: String) -> Unit,
+    onSignIn: (email: String, password: String, useOAuth: Boolean, tokenInput: String) -> Unit,
+    onSignUp: (name: String, email: String, password: String, confirmPassword: String, useOAuth: Boolean, tokenInput: String) -> Unit,
     onSignOut: () -> Unit,
     onClearError: () -> Unit,
     onDismiss: () -> Unit
@@ -369,13 +391,13 @@ fun AccountProfileDialog(
                         isProcessing = isProcessing,
                         authError = authError,
                         pendingProfilePhotoPath = pendingProfilePhotoPath,
+                        authUseOAuth = authUseOAuth,
+                        generatedAccessToken = generatedAccessToken,
+                        onSetUseOAuth = onSetUseOAuth,
+                        onGenerateToken = onGenerateToken,
                         onPickProfilePhoto = onPickProfilePhoto,
-                        onSignIn = { email, pwd ->
-                            onSignIn(email, pwd)
-                        },
-                        onSignUp = { name, email, pwd, confirm ->
-                            onSignUp(name, email, pwd, confirm)
-                        },
+                        onSignIn = onSignIn,
+                        onSignUp = onSignUp,
                         onClearError = onClearError
                     )
                 }
@@ -390,23 +412,31 @@ private fun AuthFormContent(
     isProcessing: Boolean,
     authError: String?,
     pendingProfilePhotoPath: String?,
+    authUseOAuth: Boolean,
+    generatedAccessToken: String,
+    onSetUseOAuth: (Boolean) -> Unit,
+    onGenerateToken: () -> Unit,
     onPickProfilePhoto: () -> Unit,
-    onSignIn: (email: String, password: String) -> Unit,
-    onSignUp: (name: String, email: String, password: String, confirmPassword: String) -> Unit,
+    onSignIn: (email: String, password: String, useOAuth: Boolean, tokenInput: String) -> Unit,
+    onSignUp: (name: String, email: String, password: String, confirmPassword: String, useOAuth: Boolean, tokenInput: String) -> Unit,
     onClearError: () -> Unit
 ) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     var isSignUpMode by remember { mutableStateOf(true) }
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
+    var tokenInput by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    var showQuickTokenDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -570,6 +600,148 @@ private fun AuthFormContent(
             )
         }
 
+        // OAuth / No OAuth Checkboxes
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            border = BorderStroke(
+                1.dp,
+                if (authUseOAuth) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                onSetUseOAuth(true)
+                                onClearError()
+                            },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = authUseOAuth,
+                            onCheckedChange = {
+                                onSetUseOAuth(true)
+                                onClearError()
+                            },
+                            modifier = Modifier.testTag("auth_checkbox_oauth")
+                        )
+                        Text(
+                            text = strings.oauthCheckboxLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                onSetUseOAuth(false)
+                                onClearError()
+                            },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = !authUseOAuth,
+                            onCheckedChange = {
+                                onSetUseOAuth(false)
+                                onClearError()
+                            },
+                            modifier = Modifier.testTag("auth_checkbox_no_oauth")
+                        )
+                        Text(
+                            text = strings.noOauthCheckboxLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (authUseOAuth) {
+                    val tokenMatches = OAuthTokenManager.verifyTokenMatch(generatedAccessToken, tokenInput)
+                    OutlinedTextField(
+                        value = tokenInput,
+                        onValueChange = {
+                            tokenInput = it
+                            onClearError()
+                        },
+                        label = { Text(strings.oauthTokenInputLabel) },
+                        leadingIcon = { Icon(Icons.Rounded.VpnKey, contentDescription = null) },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    val pasted = OAuthTokenManager.sanitizeToken(clipboard.getText()?.text)
+                                    if (pasted.isNotEmpty()) {
+                                        tokenInput = pasted
+                                        onClearError()
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Rounded.ContentPaste, contentDescription = strings.pasteKey)
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_oauth_token_input")
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (tokenMatches) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = strings.oauthSuccessBadge,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.size(4.dp))
+                        }
+
+                        TextButton(
+                            onClick = { showQuickTokenDialog = true },
+                            modifier = Modifier.testTag("auth_open_token_generator_button")
+                        ) {
+                            Icon(Icons.Rounded.VpnKey, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.size(4.dp))
+                            Text(strings.settingsTabToken + " / " + strings.generateTokenButton)
+                        }
+                    }
+                }
+            }
+        }
+
         if (!authError.isNullOrBlank()) {
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
@@ -588,9 +760,9 @@ private fun AuthFormContent(
         Button(
             onClick = {
                 if (isSignUpMode) {
-                    onSignUp(name, email, password, confirmPassword)
+                    onSignUp(name, email, password, confirmPassword, authUseOAuth, tokenInput)
                 } else {
-                    onSignIn(email, password)
+                    onSignIn(email, password, authUseOAuth, tokenInput)
                 }
             },
             enabled = !isProcessing,
@@ -601,7 +773,7 @@ private fun AuthFormContent(
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(48.dp)
                 .testTag("auth_submit_button")
         ) {
             if (isProcessing) {
@@ -615,6 +787,81 @@ private fun AuthFormContent(
                     text = if (isSignUpMode) strings.authSubmitSignUp else strings.authSubmitSignIn,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                 )
+            }
+        }
+    }
+
+    if (showQuickTokenDialog) {
+        Dialog(onDismissRequest = { showQuickTokenDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.25.dp, AppTheme.colors.headerAccent.copy(alpha = 0.7f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = strings.tokenSectionTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                        IconButton(onClick = { showQuickTokenDialog = false }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = strings.close)
+                        }
+                    }
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = generatedAccessToken.ifBlank { strings.tokenEmptyHint },
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onGenerateToken,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.size(4.dp))
+                            Text(strings.generateTokenButton, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (generatedAccessToken.isNotBlank()) {
+                                    clipboard.setText(AnnotatedString(generatedAccessToken))
+                                    tokenInput = generatedAccessToken
+                                    android.widget.Toast.makeText(context, strings.tokenCopiedToast, android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            enabled = generatedAccessToken.isNotBlank(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.size(4.dp))
+                            Text(strings.copyTokenButton, maxLines = 1)
+                        }
+                    }
+                }
             }
         }
     }

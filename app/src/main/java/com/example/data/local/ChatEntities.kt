@@ -64,8 +64,27 @@ data class McpConnectorEntity(
     val description: String = "",
     val isEnabled: Boolean = true,
     val lastStatusNote: String? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val customLogoPath: String? = null,
+    val mcpServerUrl: String = "",
+    val serverUrl: String = "",
+    val useOAuth: Boolean = false,
+    val oauthVerified: Boolean = false,
+    val discoveredToolsJson: String = ""
 ) {
     val isBrowserConnector: Boolean
         get() = connectorType.equals("browser", ignoreCase = true)
+
+    val effectiveMcpEndpoint: String
+        get() = mcpServerUrl.trim().ifBlank {
+            if (!isBrowserConnector && serverUrl.isBlank()) url.trim() else ""
+        }
+
+    val effectiveServerEndpoint: String
+        get() = serverUrl.trim().ifBlank {
+            if (isBrowserConnector) url.trim() else ""
+        }
+
+    val primaryDisplayUrl: String
+        get() = effectiveMcpEndpoint.ifBlank { effectiveServerEndpoint }.ifBlank { url }
 }

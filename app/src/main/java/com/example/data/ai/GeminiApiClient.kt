@@ -318,12 +318,15 @@ class GeminiApiClient(
                                 displayName = obj.optString("displayName", cleanId).ifBlank { cleanId },
                                 description = obj.optString("description", "").trim(),
                                 inputTokenLimit = obj.optInt("inputTokenLimit", 0),
-                                outputTokenLimit = obj.optInt("outputTokenLimit", 0)
+                                outputTokenLimit = obj.optInt("outputTokenLimit", 0),
+                                isFreeTierFriendly = GeminiModelCatalog.isFreeTierModel(cleanId),
+                                tierBadge = GeminiModelCatalog.resolveTierBadge(cleanId)
                             )
                         )
                     }
                     list.distinctBy { it.id }.sortedWith(
-                        compareByDescending<DiscoveredGeminiModel> { modelSortPriority(it.id) }
+                        compareByDescending<DiscoveredGeminiModel> { it.isFreeTierFriendly }
+                            .thenByDescending { modelSortPriority(it.id) }
                             .thenBy { it.id }
                     )
                 }
@@ -894,7 +897,7 @@ class GeminiApiClient(
         }
 
         return """
-            You are "ដោះស្រាយលំហាត់" (Global Curriculum AI Homework Solver), an expert multilingual tutor covering ALL academic subjects worldwide.
+            You are "KhmerGPT" (Global Curriculum AI Homework Solver), an expert multilingual tutor covering ALL academic subjects worldwide.
 
             ACTIVE STUDENT PROFILE & LOCAL CURRICULUM DATA:
             - Country / Region: $countryLabel
@@ -1059,6 +1062,80 @@ class GeminiApiClient(
             }
             null
         }.getOrNull()
+    }
+
+    suspend fun synthesizeMaleSpeechAudio(
+        customApiKey: String,
+        textChunk: String,
+        voiceName: String = "Charon"
+    ): Pair<ByteArray, String>? = withContext(Dispatchers.IO) {
+        val effectiveKey = resolveEffectiveApiKey(customApiKey)
+        if (effectiveKey.isEmpty() || textChunk.isBlank()) return@withContext null
+
+        val ttsModels = listOf(
+            "gemini-2.5-flash-preview-tts",
+            "gemini-2.5-pro-preview-tts"
+        )
+        val payload = JSONObject().apply {
+            put("contents", JSONArray().put(JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().put(JSONObject().put("text", textChunk)))
+            }))
+            put("generationConfig", JSONObject().apply {
+                put("responseModalities", JSONArray().put("AUDIO"))
+                put("speechConfig", JSONObject().apply {
+                    put("voiceConfig", JSONObject().apply {
+                        put("prebuiltVoiceConfig", JSONObject().apply {
+                            put("voiceName", voiceName)
+                        })
+                    })
+                })
+            })
+        }.toString()
+
+        for (ttsModel in ttsModels) {
+            try {
+                val req = Request.Builder()
+                    .url("https://generativelanguage.googleapis.com/v1beta/models/$ttsModel:generateContent")
+                    .cacheControl(CacheControl.FORCE_NETWORK)
+                    .addHeader("Cache-Control", "no-store")
+                    .addHeader("x-goog-api-key", effectiveKey)
+                    .addHeader("Content-Type", "application/json")
+                    .post(payload.toRequestBody(jsonMediaType))
+                    .build()
+
+                probeClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        val err = resp.body?.string().orEmpty()
+                        Log.w(TAG, "TTS model $ttsModel returned ${resp.code}: $err")
+                        return@use
+                    }
+                    val raw = resp.body?.string().orEmpty()
+                    val obj = JSONObject(raw)
+                    val parts = obj.optJSONArray("candidates")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("content")
+                        ?.optJSONArray("parts")
+                        ?: return@use
+                    for (i in 0 until parts.length()) {
+                        val inline = parts.optJSONObject(i)?.optJSONObject("inlineData") ?: continue
+                        val b64 = inline.optString("data", "")
+                        val mime = inline.optString("mimeType", "audio/L16;rate=24000")
+                        if (b64.isNotBlank()) {
+                            val bytes = Base64.decode(b64, Base64.DEFAULT)
+                            if (bytes.isNotEmpty()) {
+                                return@withContext bytes to mime
+                            }
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "TTS audio synthesis failed for $ttsModel", e)
+            }
+        }
+        null
     }
 
     private fun parseApiErrorMessage(raw: String, code: Int): String {

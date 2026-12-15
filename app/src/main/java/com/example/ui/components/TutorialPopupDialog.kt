@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -218,7 +219,7 @@ fun TutorialPopupDialog(
                         body = strings.tutorialStep3Body
                     )
                     TutorialStepCard(
-                        icon = Icons.Rounded.AcUnit,
+                        icon = Icons.Rounded.VpnKey,
                         title = strings.tutorialStep4Title,
                         body = strings.tutorialStep4Body
                     )

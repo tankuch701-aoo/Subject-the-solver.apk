@@ -21,7 +21,9 @@ data class DiscoveredGeminiModel(
     val displayName: String,
     val description: String,
     val inputTokenLimit: Int = 0,
-    val outputTokenLimit: Int = 0
+    val outputTokenLimit: Int = 0,
+    val isFreeTierFriendly: Boolean = false,
+    val tierBadge: String = ""
 )
 
 object GeminiModelCatalog {
@@ -159,6 +161,25 @@ object GeminiModelCatalog {
             promptQualityHint = "MODEL MODE ($normalized): Deliver accurate, well-structured step-by-step solutions.",
             accentHex = 0xFF00897B
         )
+    }
+
+    fun isFreeTierModel(id: String): Boolean {
+        val clean = id.removePrefix("models/").lowercase()
+        return clean.contains("flash") ||
+            clean.contains("lite") ||
+            clean.contains("hydrogen") ||
+            clean.startsWith("gemma") ||
+            clean.contains("8b")
+    }
+
+    fun resolveTierBadge(id: String): String {
+        val clean = id.removePrefix("models/").lowercase()
+        return when {
+            clean.contains("lite") || clean.startsWith("gemma") -> "Free • Ultra-Fast"
+            clean.contains("flash") || clean.contains("hydrogen") -> "Free Tier Ready"
+            clean.contains("pro") || clean.contains("carbon") -> "Deep Pro"
+            else -> "Live Model"
+        }
     }
 
     fun isRetiredModelId(id: String): Boolean {

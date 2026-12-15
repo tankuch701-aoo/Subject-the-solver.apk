@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LocalUserEntity::class,
         McpConnectorEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -102,6 +102,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `mcp_connectors` ADD COLUMN `customLogoPath` TEXT")
+                db.execSQL("ALTER TABLE `mcp_connectors` ADD COLUMN `mcpServerUrl` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `mcp_connectors` ADD COLUMN `serverUrl` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `mcp_connectors` ADD COLUMN `useOAuth` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `mcp_connectors` ADD COLUMN `oauthVerified` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `mcp_connectors` ADD COLUMN `discoveredToolsJson` TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "UPDATE `mcp_connectors` SET `mcpServerUrl` = `url` WHERE `connectorType` = 'custom' AND `mcpServerUrl` = ''"
+                )
+                db.execSQL(
+                    "UPDATE `mcp_connectors` SET `serverUrl` = `url` WHERE `connectorType` = 'browser' AND `serverUrl` = ''"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -109,7 +126,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "dorsray_lomhat.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }

@@ -17,8 +17,10 @@ import com.example.data.curriculum.RegionPolicy
 import com.example.data.curriculum.SlashCommandHelper
 import com.example.data.curriculum.SubjectCategory
 import com.example.data.curriculum.VisualBlueprintParser
+import com.example.data.local.ApiKeyProfileMode
 import com.example.data.local.McpConnectorEntity
 import com.example.data.local.McpConnectorManager
+import com.example.data.local.OAuthTokenManager
 import com.example.data.local.PasswordHasher
 import com.example.ui.theme.AppUiTheme
 import org.junit.Assert.assertEquals
@@ -95,8 +97,8 @@ class CurriculumAndPolicyTest {
     fun appStringsProvideLocalizedTitlesAndNewSubjects() {
         val kmStrings = AppStrings.forLanguage("km")
         val enStrings = AppStrings.forLanguage("en")
-        assertEquals("ដោះស្រាយលំហាត់", kmStrings.appTitle)
-        assertEquals("ដោះស្រាយលំហាត់", enStrings.appTitle)
+        assertEquals("KhmerGPT", kmStrings.appTitle)
+        assertEquals("KhmerGPT", enStrings.appTitle)
         assertEquals("ភាសាខ្មែរ", kmStrings.subjectNames[SubjectCategory.LITERATURE])
         assertEquals("គេហវិទ្យា", kmStrings.subjectNames[SubjectCategory.HOME_ECONOMICS])
         assertEquals("Home Economics", enStrings.subjectNames[SubjectCategory.HOME_ECONOMICS])
@@ -381,9 +383,11 @@ class CurriculumAndPolicyTest {
         assertEquals("API", kmStrings.settingsTabApi)
         assertEquals("UI", kmStrings.settingsTabUi)
         assertEquals("MCP", kmStrings.settingsTabMcp)
+        assertEquals("Token", kmStrings.settingsTabToken)
         assertEquals("API", enStrings.settingsTabApi)
         assertEquals("UI", enStrings.settingsTabUi)
         assertEquals("MCP", enStrings.settingsTabMcp)
+        assertEquals("Token", enStrings.settingsTabToken)
 
         assertTrue(kmStrings.christmasBgTitle.contains("Christmas"))
         assertTrue(enStrings.christmasBgTitle.contains("Christmas"))
@@ -392,5 +396,63 @@ class CurriculumAndPolicyTest {
         assertTrue(enStrings.mcpCustomTab.contains("Custom"))
         assertTrue(kmStrings.jarvisSpeechModeDesc.isNotBlank())
         assertTrue(enStrings.jarvisSpeechModeDesc.isNotBlank())
+        assertTrue(enStrings.oauthSuccessBadge.isNotBlank())
+        assertTrue(enStrings.apiKeyModeCustomKey.isNotBlank())
+        assertTrue(enStrings.mcpServerUrlLabel.isNotBlank())
+        assertTrue(enStrings.normalServerUrlLabel.isNotBlank())
+    }
+
+    @Test
+    fun oauthTokenManagerGeneratesUniqueTokensAndVerifiesExactMatches() {
+        val token1 = OAuthTokenManager.generateAccessToken()
+        val token2 = OAuthTokenManager.generateAccessToken()
+        assertTrue(token1.startsWith("KGPT-"))
+        assertTrue(token2.startsWith("KGPT-"))
+        assertFalse(token1 == token2)
+        assertTrue(OAuthTokenManager.verifyTokenMatch(token1, "  $token1\n"))
+        assertFalse(OAuthTokenManager.verifyTokenMatch(token1, "${token1}X"))
+        assertFalse(OAuthTokenManager.verifyTokenMatch("", token1))
+        assertEquals("KGPT-abc123", OAuthTokenManager.sanitizeToken(" KGPT-abc123 \u200B"))
+        assertEquals(ApiKeyProfileMode.NORMAL_GEMINI, ApiKeyProfileMode.fromId(null))
+        assertEquals(ApiKeyProfileMode.CUSTOM_API_KEY, ApiKeyProfileMode.fromId("custom_api_key"))
+    }
+
+    @Test
+    fun modelCatalogIdentifiesFreeTierModelsAndParsesMcpJsonRpcAndSse() {
+        assertTrue(GeminiModelCatalog.isFreeTierModel("gemini-3.8-flash"))
+        assertTrue(GeminiModelCatalog.isFreeTierModel("gemini-3.5-flash-lite"))
+        assertFalse(GeminiModelCatalog.isFreeTierModel("gemini-4-carbon"))
+        assertFalse(GeminiModelCatalog.isFreeTierModel("gemini-2.5-pro"))
+        assertTrue(GeminiModelCatalog.resolveTierBadge("gemini-3.5-flash-lite").contains("Free"))
+
+        val directJson = McpConnectorManager.extractJsonCandidateFromSseOrBody(
+            """{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"StudyMCP"}}}"""
+        )
+        assertNotNull(directJson)
+        assertTrue(directJson!!.contains("StudyMCP"))
+
+        val sseJson = McpConnectorManager.extractJsonCandidateFromSseOrBody(
+            """
+            event: message
+            data: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"search_notes"}]}}
+
+            """.trimIndent()
+        )
+        assertNotNull(sseJson)
+        assertTrue(sseJson!!.contains("search_notes"))
+
+        val dualConnector = McpConnectorEntity(
+            name = "Dual MCP",
+            connectorType = "custom",
+            url = "https://mcp.example.com/rpc",
+            iconKey = "hub",
+            mcpServerUrl = "https://mcp.example.com/rpc",
+            serverUrl = "https://api.example.com/status",
+            useOAuth = true,
+            oauthVerified = true
+        )
+        assertEquals("https://mcp.example.com/rpc", dualConnector.effectiveMcpEndpoint)
+        assertEquals("https://api.example.com/status", dualConnector.effectiveServerEndpoint)
+        assertEquals("https://mcp.example.com/rpc", dualConnector.primaryDisplayUrl)
     }
 }
