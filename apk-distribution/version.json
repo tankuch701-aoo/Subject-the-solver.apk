@@ -1,0 +1,10 @@
+{
+  "versionCode": 18,
+  "versionName": "1.8.1",
+  "apkUrl": "https://tankuch701-aoo.github.io/KhmerGPT/app-release.apk",
+  "websiteUrl": "https://tankuch701-aoo.github.io/KhmerGPT",
+  "sha256": "4eb79fc57c589c5b84bc7085a9651fc5f3d2c3f4b20a26f3b01bd0fdeb18450b",
+  "mandatory": true,
+  "releaseNotesKm": "កំណែថ្មី 1.8.1៖ ចាក់សោមុខវិជ្ជាភាសាខ្មែរទៅរបៀបស្វ័យប្រវត្តិ (Auto) ប្រើម៉ូដែល Gemini 3.8 Flash ឥតគិតថ្លៃចុងក្រោយ បង្ហាញការគិតរបស់ AI ក្នុងចម្លើយ កែលម្អសំឡេងប្រុសនិយាយភាសាខ្មែរពិតៗ គូររូបស-ខ្មៅកាន់តែច្បាស់ និងរចនាផ្ទៃពណ៌ស-ខៀវភ្លឺរលោង។",
+  "releaseNotesEn": "v1.8.1: Locked Khmer subject to Auto mode & removed language selector, upgraded to free Gemini 3.8 Flash with collapsible AI Thought cards, real Khmer male Gemini TTS speech, crisp Black & White drawings, and a glowing white-and-blue animated UI."
+}

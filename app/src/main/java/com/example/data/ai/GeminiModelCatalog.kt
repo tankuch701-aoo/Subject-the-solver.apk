@@ -33,15 +33,15 @@ object GeminiModelCatalog {
             apiModelId = "gemini-3.8-flash",
             displayName = "Gemini 3.8 Flash",
             khmerName = "ក្បាច់មាស 3.8 Flash",
-            badge = "Default • Live 3.8",
-            khmerBadge = "ណែនាំ • 3.8 ថ្មី",
-            qualityLabelEn = "Model 1 • gemini-3.8-flash (Speed & Vision)",
-            qualityLabelKm = "ម៉ូដែល ១ • gemini-3.8-flash (រហ័ស & អានរូបច្បាស់)",
-            descriptionEn = "Flagship live Gemini 3.8 Flash for Algebra, Geometry diagrams, គេហវិទ្យា, photo reading, and Create rewrites.",
-            descriptionKm = "ម៉ូដែល gemini-3.8-flash ផ្ទាល់ សម្រាប់ពិជគណិត ធរណីមាត្រ គេហវិទ្យា អានរូបភាព និងសរសេរទំព័រមេរៀន។",
+            badge = "Default • Best Free",
+            khmerBadge = "ណែនាំ • Free ថ្មី",
+            qualityLabelEn = "Model 1 • gemini-3.8-flash (Latest Free & Reasoning)",
+            qualityLabelKm = "ម៉ូដែល ១ • gemini-3.8-flash (Free ថ្មីបំផុត & ឆ្លាតវៃ)",
+            descriptionEn = "Latest fast Gemini 3.8 Flash (Free Tier ready) with native thinking, photo reading, Algebra, Geometry, and Khmer essays.",
+            descriptionKm = "ម៉ូដែល gemini-3.8-flash Free ថ្មីបំផុត មានការគិត AI ផ្ទាល់ អានរូបច្បាស់ គណិត ធរណីមាត្រ និងភាសាខ្មែរ។",
             temperature = 0.25,
             promptQualityHint = "MODEL MODE (GEMINI 3.8 FLASH): Deliver crisp, verified step-by-step derivations, accurate photo reading, and clean diagrams.",
-            accentHex = 0xFFD4AF37
+            accentHex = 0xFF2563EB
         ),
         GeminiModelOption(
             id = "gemini-3.6-flash",
@@ -108,6 +108,7 @@ object GeminiModelCatalog {
     val defaultModel: GeminiModelOption = models.first()
 
     private val retiredOrRemovedModels = setOf(
+        "gemini-2.5-flash",
         "gemini-2.0-flash",
         "gemini-2.0-flash-lite",
         "gemini-2.0-pro",
@@ -123,7 +124,8 @@ object GeminiModelCatalog {
             "quality_kbach_royal_38",
             "quality_angkor_swift_38",
             "gemini-1.5-flash",
-            "gemini-2.0-flash" -> "gemini-3.8-flash"
+            "gemini-2.0-flash",
+            "gemini-2.5-flash" -> "gemini-3.8-flash"
             "gemini-3.5-flash",
             "quality_sastra_essay_35" -> "gemini-3.6-flash"
             "quality_preah_khan_daily_35",
@@ -187,6 +189,7 @@ object GeminiModelCatalog {
         return clean.startsWith("gemini-1.0") ||
             clean.startsWith("gemini-1.5") ||
             clean.startsWith("gemini-2.0") ||
+            clean == "gemini-2.5-flash" ||
             clean.contains("embedding") ||
             clean.startsWith("aqa") ||
             clean.startsWith("imagen-") ||

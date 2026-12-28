@@ -47,7 +47,8 @@ class JarvisVoiceSpeaker(
         )
 
         fun sanitizeForSpeech(rawText: String): String {
-            val withoutWebCard = WebSearchImageParser.parse(rawText).textWithoutCard
+            val withoutThought = AiThoughtParser.stripThought(rawText)
+            val withoutWebCard = WebSearchImageParser.parse(withoutThought).textWithoutCard
             val withoutBlueprint = VisualBlueprintParser.parse(withoutWebCard).textWithoutBlueprint
             return withoutBlueprint
                 .replace(Regex("""\[/?[A-Z_]+]"""), " ")
@@ -196,17 +197,17 @@ class JarvisVoiceSpeaker(
             onSpeakingStateChanged(true, messageId)
         }
 
-        // Use Gemini Native Male Voice TTS ("Charon") first when API key is configured,
-        // guaranteeing fluent native Khmer (km-KH) male voice on every device.
-        if (effectiveApiKey.isNotEmpty() && wantKhmer) {
+        // Use Gemini 3.8 Flash Native Male Voice TTS ("Charon") first whenever an API key is configured,
+        // guaranteeing fluent, real Khmer (km-KH) & English male speech on every Android device.
+        if (effectiveApiKey.isNotEmpty()) {
             activeCloudSpeechJob = mainScope.launch(Dispatchers.IO) {
                 try {
-                    val chunks = splitSpeechChunks(speakText, maxChunkChars = 750)
+                    val chunks = splitSpeechChunks(speakText, maxChunkChars = 650)
                     var synthesizedAny = false
                     for (chunk in chunks) {
                         if (!isActive) break
                         val audioResult = geminiClient.synthesizeMaleSpeechAudio(
-                            customApiKey = effectiveApiKey,
+                            customApiKey = effectiveKeyForSpeech(effectiveApiKey),
                             textChunk = chunk,
                             voiceName = "Charon"
                         )
@@ -227,12 +228,12 @@ class JarvisVoiceSpeaker(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "Cloud male Khmer TTS unavailable, trying local engine", e)
+                    Log.w(TAG, "Cloud male TTS unavailable, trying local engine", e)
                 }
 
-                // Fallback to on-device Android TTS (strictly Khmer km-KH, never English for Khmer text!)
+                // Fallback to on-device Android TTS (strictly Khmer km-KH for Khmer text!)
                 withContext(Dispatchers.Main) {
-                    speakWithAndroidTts(messageId, speakText, languageCode, hasKhmerText)
+                    speakWithAndroidTts(messageId, speakText, if (wantKhmer) "km" else languageCode, hasKhmerText)
                 }
             }
             return
@@ -299,6 +300,8 @@ class JarvisVoiceSpeaker(
         }
     }
 
+    private fun effectiveKeyForSpeech(key: String): String = key
+
     private fun playPcmAudioBlocking(rawBytes: ByteArray, mimeType: String) {
         val sampleRate = Regex("""rate=(\d+)""").find(mimeType)?.groupValues?.get(1)?.toIntOrNull()
             ?: 24000
@@ -313,7 +316,9 @@ class JarvisVoiceSpeaker(
         } else {
             rawBytes
         }
+        if (pcmData.size < 2) return
 
+        val totalFrames = pcmData.size / 2
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRate,
             AudioFormat.CHANNEL_OUT_MONO,
@@ -334,7 +339,7 @@ class JarvisVoiceSpeaker(
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setBufferSizeInBytes(maxOf(minBuf, pcmData.size.coerceAtMost(65536)))
+            .setBufferSizeInBytes(maxOf(minBuf, pcmData.size.coerceAtMost(131072)))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
 
@@ -349,7 +354,16 @@ class JarvisVoiceSpeaker(
                 if (written <= 0) break
                 offset += written
             }
+            // Wait for buffered audio frames to finish playing so the tail of Khmer speech never cuts off
+            val maxWaitMs = ((totalFrames.toLong() * 1000L) / sampleRate).coerceIn(300L, 120_000L)
+            val deadline = System.currentTimeMillis() + maxWaitMs + 600L
+            while (System.currentTimeMillis() < deadline && track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                if (track.playbackHeadPosition >= totalFrames) break
+                Thread.sleep(35)
+            }
             track.stop()
+        } catch (_: InterruptedException) {
+            // Cancelled cleanly
         } catch (e: Exception) {
             Log.w(TAG, "AudioTrack playback interrupted", e)
         } finally {

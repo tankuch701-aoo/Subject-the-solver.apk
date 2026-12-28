@@ -28,15 +28,15 @@ enum class AppUiTheme(
 ) {
     OCEAN_BLUE(
         id = "ocean_blue",
-        titleEn = "1. Ocean Sapphire Blue (Main)",
-        titleKm = "១. ខៀវសមុទ្រទំនើប (UI គោល)",
-        styleTagEn = "Default • Sleek Blue",
-        styleTagKm = "លំនាំដើម • ខៀវរលោង",
-        descriptionEn = "Vibrant sapphire blue workspace, icy clear study cards, and sky-blue highlights.",
-        descriptionKm = "ផ្ទៃពណ៌ខៀវសមុទ្រទំនើប កាតសិក្សាភ្លឺច្បាស់ និងរំលេចពណ៌ខៀវផ្ទៃមេឃ។",
-        previewHeaderHex = 0xFF0A244D,
+        titleEn = "1. Luminous White & Blue (Main)",
+        titleKm = "១. សភ្លឺ & ខៀវរស្មី (UI គោល)",
+        styleTagEn = "Glow UI • Smooth Blue",
+        styleTagKm = "រស្មី • ស-ខៀវរលោង",
+        descriptionEn = "Pure white luminous cards, electric sapphire blue glow, and silky smooth transitions.",
+        descriptionKm = "ផ្ទៃពណ៌សភ្លឺច្បាស់ កាតមានពន្លឺរស្មីខៀវ និងចលនារលោងទំនើប។",
+        previewHeaderHex = 0xFF0A245C,
         previewAccentHex = 0xFF38BDF8,
-        previewSurfaceHex = 0xFFF2F7FF
+        previewSurfaceHex = 0xFFFFFFFF
     ),
     ANGKOR_HERITAGE(
         id = "angkor_heritage",
@@ -105,7 +105,9 @@ data class AppExtendedColors(
     val headerContent: Color,
     val cardBorderTint: Color,
     val heroOverlayBottom: Color,
-    val isDark: Boolean
+    val isDark: Boolean,
+    val glowPrimary: Color = OceanGlowBlue,
+    val glowAccent: Color = OceanGlowCyan
 )
 
 val LocalAppExtendedColors = staticCompositionLocalOf {
@@ -117,8 +119,10 @@ val LocalAppExtendedColors = staticCompositionLocalOf {
         headerAccent = OceanAccentBright,
         headerContent = Color.White,
         cardBorderTint = OceanSecondary,
-        heroOverlayBottom = Color(0xE0071B3B),
-        isDark = false
+        heroOverlayBottom = Color(0xD90A245C),
+        isDark = false,
+        glowPrimary = OceanGlowBlue,
+        glowAccent = OceanGlowCyan
     )
 }
 
@@ -198,13 +202,15 @@ private fun buildThemeBundle(theme: AppUiTheme, darkTheme: Boolean): ThemeBundle
                     headerAccent = OceanAccentBright,
                     headerContent = Color.White,
                     cardBorderTint = OceanSecondary,
-                    heroOverlayBottom = Color(0xE0061B3B),
-                    isDark = darkTheme
+                    heroOverlayBottom = Color(0xD90A245C),
+                    isDark = darkTheme,
+                    glowPrimary = OceanGlowBlue,
+                    glowAccent = OceanGlowCyan
                 ),
                 shapes = Shapes(
-                    small = RoundedCornerShape(12.dp),
-                    medium = RoundedCornerShape(18.dp),
-                    large = RoundedCornerShape(26.dp)
+                    small = RoundedCornerShape(14.dp),
+                    medium = RoundedCornerShape(20.dp),
+                    large = RoundedCornerShape(28.dp)
                 )
             )
         }

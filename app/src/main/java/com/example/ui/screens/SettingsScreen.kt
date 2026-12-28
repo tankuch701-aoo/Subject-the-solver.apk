@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
@@ -115,6 +116,7 @@ import com.example.data.local.BrowserPlatformPreset
 import com.example.data.local.McpConnectorEntity
 import com.example.ui.theme.AppTheme
 import com.example.ui.theme.AppUiTheme
+import com.example.ui.theme.luminousGlow
 
 enum class SettingsSidebarTab {
     API,
@@ -190,6 +192,11 @@ fun SettingsScreen(
     onClearTokenNotice: () -> Unit,
     onOpenCountryLanguageSettings: () -> Unit,
     onOpenTutorial: () -> Unit,
+    onCheckForUpdates: () -> Unit = {},
+    onOpenUpdateWebsite: () -> Unit = {},
+    isCheckingUpdate: Boolean = false,
+    updateStatusMessage: String? = null,
+    updateErrorMessage: String? = null,
     onClose: () -> Unit
 ) {
     BackHandler(onBack = onClose)
@@ -394,7 +401,12 @@ fun SettingsScreen(
                                 onOpenCountryLanguageSettings = {
                                     onClose()
                                     onOpenCountryLanguageSettings()
-                                }
+                                },
+                                isCheckingUpdate = isCheckingUpdate,
+                                updateStatusMessage = updateStatusMessage,
+                                updateErrorMessage = updateErrorMessage,
+                                onCheckForUpdates = onCheckForUpdates,
+                                onOpenUpdateWebsite = onOpenUpdateWebsite
                             )
                         }
 
@@ -1164,7 +1176,12 @@ private fun UiSidebarTabContent(
     onToggleDrawingMode: (Boolean) -> Unit,
     onSelectEssayLength: (KhmerEssayLength) -> Unit,
     onToggleAutoSolve: (Boolean) -> Unit,
-    onOpenCountryLanguageSettings: () -> Unit
+    onOpenCountryLanguageSettings: () -> Unit,
+    isCheckingUpdate: Boolean = false,
+    updateStatusMessage: String? = null,
+    updateErrorMessage: String? = null,
+    onCheckForUpdates: () -> Unit = {},
+    onOpenUpdateWebsite: () -> Unit = {}
 ) {
     // Compact Christmas Background Card
     Surface(
@@ -1328,23 +1345,40 @@ private fun UiSidebarTabContent(
         else "Auto matches exact requested lines/pages without cutting short",
         icon = Icons.Rounded.Bolt
     ) {
-        Row(
+        // Permanently locked to Auto mode for Khmer subject
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+            border = BorderStroke(1.dp, AppTheme.colors.glowPrimary.copy(alpha = 0.42f)),
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .testTag("settings_khmer_auto_locked_card")
         ) {
-            KhmerEssayLength.entries.forEach { option ->
-                val selected = option == essayLength
-                FilterChip(
-                    selected = selected,
-                    onClick = { onSelectEssayLength(option) },
-                    label = { Text(if (isKhmer) option.labelKm else option.labelEn) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = "Auto locked",
+                    tint = AppTheme.colors.glowPrimary,
+                    modifier = Modifier.size(18.dp)
                 )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "ស្វ័យប្រវត្តិ (Auto) • ចាក់សោ",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = "មុខវិជ្ជាភាសាខ្មែរប្រើរបៀប Auto ជានិច្ច ដោយសរសេរពេញតាមចំនួនបន្ទាត់/ទំព័រដែលអ្នកស្នើ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -1417,7 +1451,76 @@ private fun UiSidebarTabContent(
         ) {
             Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.size(6.dp))
-            Text(strings.countryAndLanguageTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("ប្រទេស និងកម្មវិធីសិក្សា", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+
+        // Compact Online Update Card (v1.8)
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "KhmerGPT v${BuildConfig.VERSION_NAME} (Code ${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                )
+                if (!updateStatusMessage.isNullOrBlank()) {
+                    Text(
+                        text = updateStatusMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                if (!updateErrorMessage.isNullOrBlank()) {
+                    Text(
+                        text = updateErrorMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        enabled = !isCheckingUpdate,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("settings_check_updates_button")
+                    ) {
+                        Text(
+                            text = if (isCheckingUpdate) {
+                                if (isKhmer) "កំពុងពិនិត្យ..." else "Checking..."
+                            } else {
+                                if (isKhmer) "ពិនិត្យកំណែថ្មី" else "Check Update"
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onOpenUpdateWebsite,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text(
+                            text = if (isKhmer) "គេហទំព័រ" else "Website",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1429,12 +1532,20 @@ private fun SettingsSectionCard(
     icon: ImageVector,
     content: @Composable () -> Unit
 ) {
+    val cardShape = RoundedCornerShape(16.dp)
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
+        shape = cardShape,
+        color = if (!AppTheme.colors.isDark) Color.White else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, AppTheme.colors.glowPrimary.copy(alpha = 0.25f)),
+        tonalElevation = 0.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .luminousGlow(
+                glowColor = AppTheme.colors.glowPrimary,
+                elevation = 8.dp,
+                shape = cardShape,
+                alpha = 0.16f
+            )
     ) {
         Column(
             modifier = Modifier.padding(10.dp),

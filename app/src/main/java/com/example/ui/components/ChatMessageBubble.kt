@@ -1,5 +1,12 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -26,6 +33,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.StopCircle
@@ -39,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,17 +56,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.ai.AiThoughtParser
 import com.example.data.ai.WebSearchImageData
 import com.example.data.ai.WebSearchImageParser
 import com.example.data.curriculum.LocalizedUiStrings
 import com.example.data.curriculum.VisualBlueprintParser
 import com.example.data.local.ChatMessageEntity
+import com.example.ui.theme.AppTheme
+import com.example.ui.theme.luminousGlow
+import com.example.ui.theme.rememberGlowPulse
 import java.io.File
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -76,18 +93,35 @@ fun UserMessageBubble(
         horizontalArrangement = Arrangement.End
     ) {
         Box {
+            val bubbleShape = RoundedCornerShape(
+                topStart = 22.dp,
+                topEnd = 6.dp,
+                bottomStart = 22.dp,
+                bottomEnd = 22.dp
+            )
             Surface(
-                color = MaterialTheme.colorScheme.primary,
+                color = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(
-                    topStart = 20.dp,
-                    topEnd = 6.dp,
-                    bottomStart = 20.dp,
-                    bottomEnd = 20.dp
-                ),
-                tonalElevation = 2.dp,
+                shape = bubbleShape,
+                tonalElevation = 0.dp,
                 modifier = Modifier
                     .widthIn(max = 340.dp)
+                    .luminousGlow(
+                        glowColor = AppTheme.colors.glowPrimary,
+                        elevation = 10.dp,
+                        shape = bubbleShape,
+                        alpha = 0.34f
+                    )
+                    .background(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary,
+                                AppTheme.colors.glowPrimary.copy(alpha = 0.92f)
+                            )
+                        ),
+                        shape = bubbleShape
+                    )
+                    .clip(bubbleShape)
                     .combinedClickable(
                         onClick = {},
                         onLongClick = { showContextMenu = true }
@@ -95,7 +129,7 @@ fun UserMessageBubble(
                     .testTag("user_message_bubble_${message.id}")
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(13.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val path = message.attachmentPath
@@ -202,33 +236,54 @@ fun AssistantMessageBubble(
     onFollowUpClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val webParsed = remember(text) { WebSearchImageParser.parse(text) }
+    val thoughtParsed = remember(text) { AiThoughtParser.parse(text) }
+    val webParsed = remember(thoughtParsed.answerText) {
+        WebSearchImageParser.parse(thoughtParsed.answerText)
+    }
     val parsed = remember(webParsed.textWithoutCard) {
         VisualBlueprintParser.parse(webParsed.textWithoutCard)
     }
+    val isThoughtStreaming = isStreaming && thoughtParsed.thoughtText.isNotBlank() && thoughtParsed.answerText.isBlank()
 
+    val bubbleShape = RoundedCornerShape(
+        topStart = 6.dp,
+        topEnd = 22.dp,
+        bottomStart = 22.dp,
+        bottomEnd = 22.dp
+    )
     val containerColor = if (isError) {
         MaterialTheme.colorScheme.errorContainer
+    } else if (!AppTheme.colors.isDark) {
+        Color.White
     } else {
         MaterialTheme.colorScheme.surface
     }
     val borderColor = if (isError) {
-        MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+        MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
     } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+        AppTheme.colors.glowPrimary.copy(alpha = if (isStreaming) 0.48f else 0.24f)
     }
+    val pulse = if (isStreaming) rememberGlowPulse(durationMillis = 1600, minValue = 0.24f, maxValue = 0.52f) else 0.18f
 
     Surface(
         color = containerColor,
-        shape = RoundedCornerShape(
-            topStart = 6.dp,
-            topEnd = 20.dp,
-            bottomStart = 20.dp,
-            bottomEnd = 20.dp
-        ),
-        border = BorderStroke(1.dp, borderColor),
-        tonalElevation = 1.dp,
-        modifier = modifier.fillMaxWidth()
+        shape = bubbleShape,
+        border = BorderStroke(if (isStreaming) 1.25.dp else 1.dp, borderColor),
+        tonalElevation = 0.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (!isError) {
+                    Modifier.luminousGlow(
+                        glowColor = AppTheme.colors.glowPrimary,
+                        elevation = if (isStreaming) 12.dp else 7.dp,
+                        shape = bubbleShape,
+                        alpha = pulse
+                    )
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -246,18 +301,31 @@ fun AssistantMessageBubble(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(30.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isError) MaterialTheme.colorScheme.error.copy(alpha = 0.15f)
-                                else MaterialTheme.colorScheme.secondaryContainer
+                                if (isError) {
+                                    Brush.linearGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+                                            MaterialTheme.colorScheme.error.copy(alpha = 0.24f)
+                                        )
+                                    )
+                                } else {
+                                    Brush.linearGradient(
+                                        listOf(
+                                            AppTheme.colors.glowPrimary.copy(alpha = 0.16f),
+                                            AppTheme.colors.glowAccent.copy(alpha = 0.28f)
+                                        )
+                                    )
+                                }
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                            tint = if (isError) MaterialTheme.colorScheme.error else AppTheme.colors.glowPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -289,7 +357,7 @@ fun AssistantMessageBubble(
                     }
                 }
 
-                if (!isStreaming && !isError && text.isNotBlank()) {
+                if (!isStreaming && !isError && thoughtParsed.answerText.isNotBlank()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -297,7 +365,7 @@ fun AssistantMessageBubble(
                         IconButton(
                             onClick = onToggleSpeakClick,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .testTag("assistant_jarvis_speak_button")
                         ) {
                             Icon(
@@ -320,8 +388,10 @@ fun AssistantMessageBubble(
                             )
                         }
                         IconButton(
-                            onClick = { onCopyClick(parsed.textWithoutBlueprint.ifBlank { text }) },
-                            modifier = Modifier.size(40.dp)
+                            onClick = {
+                                onCopyClick(parsed.textWithoutBlueprint.ifBlank { thoughtParsed.answerText })
+                            },
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.ContentCopy,
@@ -341,12 +411,29 @@ fun AssistantMessageBubble(
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
             } else if (text.isBlank() && isStreaming) {
-                Text(
-                    text = strings.solvingNow,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(AppTheme.colors.glowAccent.copy(alpha = pulse.coerceIn(0.4f, 1f)))
+                    )
+                    Text(
+                        text = strings.solvingNow,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             } else {
+                if (thoughtParsed.thoughtText.isNotBlank()) {
+                    AiThoughtAccordionCard(
+                        thoughtText = thoughtParsed.thoughtText,
+                        isStreamingThought = isThoughtStreaming
+                    )
+                }
                 webParsed.imageCard?.let { card ->
                     WebSearchReferenceCard(
                         imageCard = card,
@@ -365,7 +452,7 @@ fun AssistantMessageBubble(
                 }
             }
 
-            if (!isStreaming && !isError && text.isNotBlank()) {
+            if (!isStreaming && !isError && thoughtParsed.answerText.isNotBlank()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -380,8 +467,9 @@ fun AssistantMessageBubble(
                                 style = MaterialTheme.typography.labelMedium
                             )
                         },
+                        border = BorderStroke(1.dp, AppTheme.colors.glowPrimary.copy(alpha = 0.25f)),
                         colors = AssistChipDefaults.assistChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                         )
                     )
                     AssistChip(
@@ -392,9 +480,156 @@ fun AssistantMessageBubble(
                                 style = MaterialTheme.typography.labelMedium
                             )
                         },
+                        border = BorderStroke(1.dp, AppTheme.colors.glowPrimary.copy(alpha = 0.25f)),
                         colors = AssistChipDefaults.assistChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                         )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiThoughtAccordionCard(
+    thoughtText: String,
+    isStreamingThought: Boolean
+) {
+    var expanded by remember(isStreamingThought) { mutableStateOf(isStreamingThought) }
+    LaunchedEffect(isStreamingThought) {
+        if (isStreamingThought) {
+            expanded = true
+        }
+    }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "ai_thought_chevron_rotation"
+    )
+    val glowPulse = rememberGlowPulse(durationMillis = 1500, minValue = 0.35f, maxValue = 0.95f)
+    val cardShape = RoundedCornerShape(14.dp)
+
+    Surface(
+        shape = cardShape,
+        color = if (!AppTheme.colors.isDark) {
+            Color(0xFFF3F8FF)
+        } else {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = AppTheme.colors.glowPrimary.copy(
+                alpha = if (isStreamingThought) glowPulse * 0.65f else 0.28f
+            )
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isStreamingThought) {
+                    Modifier.luminousGlow(
+                        glowColor = AppTheme.colors.glowAccent,
+                        elevation = 8.dp,
+                        shape = cardShape,
+                        alpha = glowPulse * 0.38f
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .testTag("ai_thought_accordion_card")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    AppTheme.colors.glowPrimary.copy(alpha = 0.20f),
+                                    AppTheme.colors.glowAccent.copy(alpha = 0.32f)
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Psychology,
+                        contentDescription = "AI Thought",
+                        tint = AppTheme.colors.glowPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (isStreamingThought) "ការគិតរបស់ AI • កំពុងគិត..." else "ការគិតរបស់ AI (AI Thought)",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = AppTheme.colors.glowPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (isStreamingThought) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(AppTheme.colors.glowAccent.copy(alpha = glowPulse))
+                            )
+                        }
+                    }
+                    if (!expanded) {
+                        Text(
+                            text = thoughtText.replace('\n', ' ').trim(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Collapse thought" else "Expand thought",
+                    tint = AppTheme.colors.glowPrimary,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(chevronRotation)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(tween(220)) + expandVertically(tween(240)),
+                exit = fadeOut(tween(180)) + shrinkVertically(tween(200))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (!AppTheme.colors.isDark) Color.White.copy(alpha = 0.85f)
+                            else MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+                        )
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = thoughtText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

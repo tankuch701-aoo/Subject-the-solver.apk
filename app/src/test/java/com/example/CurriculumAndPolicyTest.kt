@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.ai.AiThoughtParser
 import com.example.data.ai.ArtDifficulty
 import com.example.data.ai.GeminiApiClient
 import com.example.data.ai.GeminiModelCatalog
@@ -17,11 +18,16 @@ import com.example.data.curriculum.RegionPolicy
 import com.example.data.curriculum.SlashCommandHelper
 import com.example.data.curriculum.SubjectCategory
 import com.example.data.curriculum.VisualBlueprintParser
+import com.example.data.document.IllustrationStyle
+import com.example.data.document.KhmerTextbookPrompts
+import com.example.data.document.TextbookFontFamily
 import com.example.data.local.ApiKeyProfileMode
+import com.example.data.local.GoogleAuthHelper
 import com.example.data.local.McpConnectorEntity
 import com.example.data.local.McpConnectorManager
 import com.example.data.local.OAuthTokenManager
 import com.example.data.local.PasswordHasher
+import com.example.data.update.AppUpdateManager
 import com.example.ui.theme.AppUiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -454,5 +460,110 @@ class CurriculumAndPolicyTest {
         assertEquals("https://mcp.example.com/rpc", dualConnector.effectiveMcpEndpoint)
         assertEquals("https://api.example.com/status", dualConnector.effectiveServerEndpoint)
         assertEquals("https://mcp.example.com/rpc", dualConnector.primaryDisplayUrl)
+    }
+
+    @Test
+    fun textbookCreatorSupportsKhmerNumeralsSeparateObjectsStylesAndFonts() {
+        assertEquals("១២", KhmerTextbookPrompts.toKhmerNumerals(12))
+        assertEquals("១០៥", KhmerTextbookPrompts.toKhmerNumerals(105))
+        assertEquals(3, IllustrationStyle.entries.size)
+        assertEquals(4, TextbookFontFamily.entries.size)
+        assertEquals(IllustrationStyle.HISTORICAL_ARCHIVAL_MONO, IllustrationStyle.fromId(null))
+        assertEquals(TextbookFontFamily.NOTO_SERIF_KHMER, TextbookFontFamily.fromId(null))
+
+        val sampleAiOutput = """
+            [PAGE]
+            HEADER_LABEL: មេរៀនទី ១
+            TITLE: **មោទនភាពជាតិ**
+            IMAGE_PROMPT: Angkor Wat central causeway archival monochrome photograph
+            IMAGE_CAPTION: រូបភាពបង្កើតដោយ AI សម្រាប់គោលបំណងអប់រំ
+            PARAGRAPH: ប្រទេសកម្ពុជា មានប្រវត្តិសាស្ត្រដ៏រុងរឿង {បុរាណ} ។
+            PARAGRAPH: #កូនខ្មែរគ្រប់រូបគួរសិក្សា និងថែរក្សាបេតិកភណ្ឌជាតិ ។
+            [/PAGE]
+        """.trimIndent()
+
+        val pages = KhmerTextbookPrompts.parseStructuredTextbookResponse(
+            rawText = sampleAiOutput,
+            fallbackTopic = "Fallback",
+            defaultStyle = IllustrationStyle.HISTORICAL_ARCHIVAL_MONO,
+            defaultFont = TextbookFontFamily.NOTO_SERIF_KHMER,
+            isKhmer = true
+        )
+        assertEquals(1, pages.size)
+        val p = pages.first()
+        assertEquals(1, p.pageNumber)
+        assertEquals("មេរៀនទី ១", p.headerLabel)
+        assertEquals("មោទនភាពជាតិ", p.title)
+        assertTrue(p.imagePrompt.contains("Angkor Wat"))
+        assertTrue(p.imageCaption.contains("AI"))
+        assertEquals(2, p.paragraphs.size)
+        assertTrue(p.paragraphs.none { it.contains('*') || it.contains('#') || it.contains('{') || it.contains('}') })
+        assertTrue(p.title.none { it == '*' || it == '#' })
+    }
+
+    @Test
+    fun appUpdateManagerComparesVersionsAndRejectsUnsafeUrls() {
+        assertTrue(AppUpdateManager.compareSemver("1.8", "1.7.8") > 0)
+        assertTrue(AppUpdateManager.compareSemver("2.0.0", "1.9.9") > 0)
+        assertEquals(0, AppUpdateManager.compareSemver("v1.8", "1.8.0"))
+        assertTrue(AppUpdateManager.compareSemver("1.7.8", "1.8") < 0)
+
+        assertTrue(AppUpdateManager.isRemoteNewer(17, "1.8", 18, "1.8.1"))
+        assertTrue(AppUpdateManager.isRemoteNewer(17, "1.8", 18, "1.8"))
+        assertTrue(AppUpdateManager.isRemoteNewer(17, "1.8", 17, "1.8.1"))
+        assertFalse(AppUpdateManager.isRemoteNewer(17, "1.8", 17, "1.8"))
+        assertFalse(AppUpdateManager.isRemoteNewer(17, "1.8", 16, "1.9"))
+
+        assertFalse(AppUpdateManager.isSafeHttpsUrl("http://tankuch701-aoo.github.io/KhmerGPT/app-release.apk"))
+        assertFalse(AppUpdateManager.isSafeHttpsUrl("https://localhost/app-release.apk"))
+        assertFalse(AppUpdateManager.isSafeHttpsUrl("https://127.0.0.1/app-release.apk"))
+        assertFalse(AppUpdateManager.isSafeHttpsUrl("https://192.168.1.1/app-release.apk"))
+        assertFalse(AppUpdateManager.isSafeHttpsUrl("https://10.0.0.5/app-release.apk"))
+        assertFalse(AppUpdateManager.isSafeHttpsUrl("https://169.254.169.254/latest/meta-data"))
+        assertFalse(AppUpdateManager.isSafeHttpsUrl("not-a-url"))
+    }
+
+    @Test
+    fun googleAuthHelperValidatesWebClientIdFormat() {
+        val valid = "1234567890-abcdef123456.apps.googleusercontent.com"
+        assertEquals(valid, GoogleAuthHelper.resolveWebClientId("  $valid  "))
+        assertEquals("", GoogleAuthHelper.resolveWebClientId("invalid-client-id"))
+        assertEquals("", GoogleAuthHelper.resolveWebClientId("   "))
+    }
+
+    @Test
+    fun aiThoughtParserHandlesClosedStreamingAndSpeechSanitization() {
+        val combined = AiThoughtParser.formatBlock(
+            thought = "គិតពីរូបមន្ត a + b",
+            answer = "ចម្លើយគឺ 5"
+        )
+        val parsed = AiThoughtParser.parse(combined)
+        assertEquals("គិតពីរូបមន្ត a + b", parsed.thoughtText)
+        assertEquals("ចម្លើយគឺ 5", parsed.answerText)
+        assertEquals("ចម្លើយគឺ 5", AiThoughtParser.stripThought(combined))
+
+        val speechClean = JarvisVoiceSpeaker.sanitizeForSpeech(combined)
+        assertFalse(speechClean.contains("AI_THOUGHT"))
+        assertFalse(speechClean.contains("រូបមន្ត"))
+        assertTrue(speechClean.contains("ចម្លើយគឺ 5"))
+
+        val streamingUnclosed = "[AI_THOUGHT]\nកំពុងវិភាគលំហាត់"
+        val streamingParsed = AiThoughtParser.parse(streamingUnclosed)
+        assertTrue(streamingParsed.thoughtText.contains("កំពុងវិភាគលំហាត់"))
+        assertEquals("", streamingParsed.answerText)
+
+        val plain = "Plain answer without thoughts"
+        val plainParsed = AiThoughtParser.parse(plain)
+        assertEquals("", plainParsed.thoughtText)
+        assertEquals(plain, plainParsed.answerText)
+    }
+
+    @Test
+    fun retiredGemini25FlashMigratesToLatestFreeDefault() {
+        assertTrue(GeminiModelCatalog.isRetiredModelId("gemini-2.5-flash"))
+        assertFalse(GeminiModelCatalog.isRetiredModelId("gemini-3.8-flash"))
+        assertEquals("gemini-3.8-flash", GeminiModelCatalog.sanitizeOrMigrateModelId("gemini-2.5-flash"))
+        assertEquals("gemini-3.8-flash", GeminiModelCatalog.defaultModel.apiModelId)
+        assertTrue(GeminiModelCatalog.isFreeTierModel("gemini-3.8-flash"))
     }
 }

@@ -165,33 +165,6 @@ fun TutorialPopupDialog(
                                 )
                             }
                         }
-
-                        // Instant Khmer / English Toggle inside tutorial popup
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            FilterChip(
-                                selected = isKhmer,
-                                onClick = { onSelectLanguage("km") },
-                                label = { Text("ភាសាខ្មែរ") },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AppTheme.colors.headerAccent,
-                                    selectedLabelColor = AppTheme.colors.headerContainer,
-                                    labelColor = Color.White
-                                )
-                            )
-                            FilterChip(
-                                selected = !isKhmer,
-                                onClick = { onSelectLanguage("en") },
-                                label = { Text("English") },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AppTheme.colors.headerAccent,
-                                    selectedLabelColor = AppTheme.colors.headerContainer,
-                                    labelColor = Color.White
-                                )
-                            )
-                        }
                     }
                 }
 

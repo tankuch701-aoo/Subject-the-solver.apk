@@ -23,7 +23,16 @@ import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.LocalizedUiStrings
 import com.example.data.curriculum.RegionPolicy
 import com.example.data.curriculum.SlashCommandHelper
+import android.content.Context
+import com.example.BuildConfig
 import com.example.data.curriculum.SubjectCategory
+import com.example.data.document.IllustrationStyle
+import com.example.data.document.KhmerTextbookPrompts
+import com.example.data.document.TextbookDocument
+import com.example.data.document.TextbookFontFamily
+import com.example.data.document.TextbookImageProcessor
+import com.example.data.document.TextbookPageObject
+import com.example.data.document.TextbookPdfExporter
 import com.example.data.local.ApiKeyProfileMode
 import com.example.data.local.AppDatabase
 import com.example.data.local.AppSecurityGuard
@@ -31,6 +40,8 @@ import com.example.data.local.AttachmentStorage
 import com.example.data.local.BrowserPlatformPreset
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatSessionEntity
+import com.example.data.local.GoogleAuthHelper
+import com.example.data.local.GoogleSignInResult
 import com.example.data.local.LocalUserEntity
 import com.example.data.local.McpConnectorEntity
 import com.example.data.local.McpConnectorManager
@@ -38,6 +49,10 @@ import com.example.data.local.OAuthTokenManager
 import com.example.data.local.PasswordHasher
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.PreparedAttachment
+import com.example.data.update.ApkInstallLaunchResult
+import com.example.data.update.AppUpdateManager
+import com.example.data.update.RemoteUpdateInfo
+import com.example.data.update.UpdateNotificationHelper
 import com.example.ui.theme.AppUiTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -118,7 +133,26 @@ data class SolverUiState(
     val editingSessionId: Long? = null,
     val isSpeechModeEnabled: Boolean = false,
     val isJarvisSpeaking: Boolean = false,
-    val speakingMessageId: Long? = null
+    val speakingMessageId: Long? = null,
+    // Google Account Authentication (Jetpack Credential Manager)
+    val googleWebClientId: String = "",
+    // Mandatory Online Update System
+    val pendingMandatoryUpdate: RemoteUpdateInfo? = null,
+    val isCheckingUpdate: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val updateDownloadProgress: Float = 0f,
+    val updateStatusMessage: String? = null,
+    val updateErrorMessage: String? = null,
+    val downloadedUpdateApkPath: String? = null,
+    val awaitingUnknownSourcesPermission: Boolean = false,
+    // Khmer Educational Textbook & Illustration Creator
+    val textbookDocument: TextbookDocument = KhmerTextbookPrompts.createSampleStarterDocument(isKhmer = true),
+    val isGeneratingTextbook: Boolean = false,
+    val isGeneratingTextbookImage: Boolean = false,
+    val isExportingTextbookPdf: Boolean = false,
+    val textbookStatusMessage: String? = null,
+    val textbookErrorMessage: String? = null,
+    val lastExportedPdfPath: String? = null
 ) {
     val activeApiKeyInput: String
         get() = when (apiKeyMode) {
@@ -184,6 +218,7 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
     private var activeGenerationJob: Job? = null
     private var hasDismissedTutorialThisSession = false
     private var lastLoadedModelsForKey: String? = null
+    private var hasRunInitialUpdateCheck = false
 
     init {
         viewModelScope.launch {
@@ -224,11 +259,42 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                         generatedAccessToken = prefs.generatedAccessToken,
                         oauthTokenVerified = prefs.oauthTokenVerified,
                         authUseOAuth = prefs.authUseOAuth,
+                        googleWebClientId = prefs.googleWebClientId,
                         isAuthLoaded = true,
                         currentUser = user,
                         hideOnboardingTutorial = prefs.hideOnboardingTutorial,
                         showTutorialPopup = if (state.showTutorialPopup) true else shouldShowTutorial
                     )
+                }
+
+                // Restore any persisted mandatory update and auto-clear once installed version catches up
+                val persistedUpdate = RemoteUpdateInfo.fromJsonString(prefs.pendingUpdateJson)
+                if (persistedUpdate != null) {
+                    val stillOutdated = AppUpdateManager.isRemoteNewer(
+                        BuildConfig.VERSION_CODE,
+                        BuildConfig.VERSION_NAME,
+                        persistedUpdate.versionCode,
+                        persistedUpdate.versionName
+                    )
+                    if (stillOutdated) {
+                        _uiState.update { it.copy(pendingMandatoryUpdate = persistedUpdate) }
+                        UpdateNotificationHelper.showPersistentUpdateNotification(
+                            getApplication(),
+                            persistedUpdate,
+                            prefs.languageCode.equals("km", ignoreCase = true)
+                        )
+                    } else {
+                        prefsRepo.updatePendingUpdateJson(null)
+                        UpdateNotificationHelper.cancelUpdateNotification(getApplication())
+                        _uiState.update {
+                            it.copy(pendingMandatoryUpdate = null, downloadedUpdateApkPath = null)
+                        }
+                    }
+                }
+
+                if (!hasRunInitialUpdateCheck) {
+                    hasRunInitialUpdateCheck = true
+                    checkForAppUpdates(silent = true)
                 }
 
                 if (resolvedEffectiveKey.isNotEmpty() && lastLoadedModelsForKey != resolvedEffectiveKey) {
@@ -803,9 +869,10 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun selectEssayLength(length: KhmerEssayLength) {
+    fun selectEssayLength(@Suppress("UNUSED_PARAMETER") length: KhmerEssayLength) {
+        _uiState.update { it.copy(essayLength = KhmerEssayLength.AUTO) }
         viewModelScope.launch {
-            prefsRepo.updateEssayLength(length)
+            prefsRepo.updateEssayLength(KhmerEssayLength.AUTO)
         }
     }
 
@@ -957,8 +1024,14 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            prefsRepo.updateLanguage(langCode)
-            _uiState.update { it.copy(thailandBlockedNotice = false) }
+            prefsRepo.updateLanguage("km")
+            _uiState.update {
+                it.copy(
+                    languageCode = "km",
+                    strings = AppStrings.forLanguage("km"),
+                    thailandBlockedNotice = false
+                )
+            }
         }
     }
 
@@ -1534,5 +1607,559 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         private const val TAG = "SolverViewModel"
+    }
+
+    // --- Google Account Authentication (Jetpack Credential Manager) ---
+
+    fun saveGoogleWebClientId(clientId: String) {
+        viewModelScope.launch {
+            prefsRepo.updateGoogleWebClientId(clientId.trim())
+            _uiState.update { it.copy(googleWebClientId = clientId.trim(), authError = null) }
+        }
+    }
+
+    fun signInWithGoogleAccount(activityContext: Context, webClientIdOverride: String = "") {
+        if (_uiState.value.isAuthProcessing) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAuthProcessing = true, authError = null) }
+            val result = GoogleAuthHelper.signInWithGoogle(
+                activityContext = activityContext,
+                webClientIdOverride = webClientIdOverride.ifBlank { _uiState.value.googleWebClientId }
+            )
+            when (result) {
+                is GoogleSignInResult.Success -> {
+                    val profile = result.profile
+                    val existing = chatDao.getUserByEmail(profile.email)
+                    val userId = if (existing != null) {
+                        val updatedPhoto = profile.localPhotoPath ?: existing.profileImagePath
+                        chatDao.updateUserProfile(existing.id, profile.displayName, updatedPhoto)
+                        existing.id
+                    } else {
+                        val randomSentinelHash = withContext(Dispatchers.Default) {
+                            PasswordHasher.hashPassword(OAuthTokenManager.generateAccessToken() + System.nanoTime())
+                        }
+                        chatDao.insertUser(
+                            LocalUserEntity(
+                                name = profile.displayName,
+                                email = profile.email,
+                                passwordHash = randomSentinelHash,
+                                profileImagePath = profile.localPhotoPath
+                            )
+                        )
+                    }
+                    val activeUser = chatDao.getUserById(userId)
+                    prefsRepo.setLoggedInUserId(userId)
+                    prefsRepo.setOAuthTokenVerified(verified = true, useOAuth = true)
+                    _uiState.update {
+                        it.copy(
+                            isAuthProcessing = false,
+                            currentUser = activeUser,
+                            authError = null,
+                            oauthTokenVerified = true,
+                            authUseOAuth = true,
+                            showTutorialPopup = !it.hideOnboardingTutorial && !hasDismissedTutorialThisSession
+                        )
+                    }
+                }
+                is GoogleSignInResult.Cancelled -> {
+                    _uiState.update { it.copy(isAuthProcessing = false) }
+                }
+                is GoogleSignInResult.MissingConfig -> {
+                    _uiState.update {
+                        it.copy(isAuthProcessing = false, authError = result.message)
+                    }
+                }
+                is GoogleSignInResult.Error -> {
+                    _uiState.update {
+                        it.copy(isAuthProcessing = false, authError = result.message)
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Persistent Mandatory Online Update Checker & Auto-Installer ---
+
+    fun onAppResumedForUpdates() {
+        val state = _uiState.value
+        val pending = state.pendingMandatoryUpdate
+        if (pending != null) {
+            if (AppUpdateManager.isRemoteNewer(
+                    BuildConfig.VERSION_CODE,
+                    BuildConfig.VERSION_NAME,
+                    pending.versionCode,
+                    pending.versionName
+                )
+            ) {
+                UpdateNotificationHelper.showPersistentUpdateNotification(
+                    getApplication(),
+                    pending,
+                    state.languageCode.equals("km", ignoreCase = true)
+                )
+                if (state.awaitingUnknownSourcesPermission && !state.downloadedUpdateApkPath.isNullOrBlank()) {
+                    val apkFile = File(state.downloadedUpdateApkPath)
+                    if (apkFile.exists()) {
+                        _uiState.update { it.copy(awaitingUnknownSourcesPermission = false) }
+                        AppUpdateManager.launchPackageInstaller(getApplication(), apkFile)
+                    }
+                }
+            } else {
+                viewModelScope.launch {
+                    prefsRepo.updatePendingUpdateJson(null)
+                    UpdateNotificationHelper.cancelUpdateNotification(getApplication())
+                    _uiState.update { it.copy(pendingMandatoryUpdate = null, downloadedUpdateApkPath = null) }
+                }
+            }
+        } else {
+            checkForAppUpdates(silent = true)
+        }
+    }
+
+    fun checkForAppUpdates(silent: Boolean = false) {
+        if (_uiState.value.isCheckingUpdate) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isCheckingUpdate = true,
+                    updateErrorMessage = if (silent) it.updateErrorMessage else null,
+                    updateStatusMessage = if (silent) it.updateStatusMessage else null
+                )
+            }
+            val result = AppUpdateManager.checkForUpdates(
+                currentVersionCode = BuildConfig.VERSION_CODE,
+                currentVersionName = BuildConfig.VERSION_NAME
+            )
+            result.onSuccess { info ->
+                if (info != null) {
+                    prefsRepo.updatePendingUpdateJson(info.toJsonString())
+                    UpdateNotificationHelper.showPersistentUpdateNotification(
+                        getApplication(),
+                        info,
+                        _uiState.value.languageCode.equals("km", ignoreCase = true)
+                    )
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            pendingMandatoryUpdate = info,
+                            updateStatusMessage = "New update v${info.versionName} available!",
+                            updateErrorMessage = null
+                        )
+                    }
+                } else {
+                    if (!silent) {
+                        _uiState.update {
+                            it.copy(
+                                isCheckingUpdate = false,
+                                updateStatusMessage = "You are on the latest version (KhmerGPT v${BuildConfig.VERSION_NAME})."
+                            )
+                        }
+                    } else {
+                        _uiState.update { it.copy(isCheckingUpdate = false) }
+                    }
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isCheckingUpdate = false,
+                        updateErrorMessage = if (silent) null else (err.localizedMessage ?: "Unable to check updates right now.")
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallPendingUpdate() {
+        val info = _uiState.value.pendingMandatoryUpdate ?: return
+        val existingPath = _uiState.value.downloadedUpdateApkPath
+        if (!existingPath.isNullOrBlank() && File(existingPath).exists()) {
+            handleLaunchInstaller(File(existingPath))
+            return
+        }
+        if (_uiState.value.isDownloadingUpdate) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    updateDownloadProgress = 0f,
+                    updateErrorMessage = null,
+                    updateStatusMessage = "Downloading KhmerGPT v${info.versionName}..."
+                )
+            }
+            val result = AppUpdateManager.downloadAndVerifyApk(
+                context = getApplication(),
+                updateInfo = info,
+                onProgress = { progress ->
+                    _uiState.update { it.copy(updateDownloadProgress = progress) }
+                }
+            )
+            result.onSuccess { apkFile ->
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateDownloadProgress = 1f,
+                        downloadedUpdateApkPath = apkFile.absolutePath,
+                        updateStatusMessage = "Verified! Opening Android installer..."
+                    )
+                }
+                handleLaunchInstaller(apkFile)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateErrorMessage = err.localizedMessage ?: "Download failed. Please open the website to update."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun handleLaunchInstaller(apkFile: File) {
+        when (val launch = AppUpdateManager.launchPackageInstaller(getApplication(), apkFile)) {
+            ApkInstallLaunchResult.InstallerOpened -> {
+                _uiState.update {
+                    it.copy(
+                        awaitingUnknownSourcesPermission = false,
+                        updateStatusMessage = "Follow Android prompt to finish updating to the new version."
+                    )
+                }
+            }
+            is ApkInstallLaunchResult.NeedsInstallPermission -> {
+                _uiState.update {
+                    it.copy(
+                        awaitingUnknownSourcesPermission = true,
+                        updateStatusMessage = "Allow 'Install unknown apps' for KhmerGPT, then return to auto-install."
+                    )
+                }
+            }
+            is ApkInstallLaunchResult.Error -> {
+                _uiState.update { it.copy(updateErrorMessage = launch.message) }
+            }
+        }
+    }
+
+    fun openUpdateWebsite() {
+        val url = _uiState.value.pendingMandatoryUpdate?.websiteUrl ?: AppUpdateManager.UPDATE_SITE_URL
+        AppUpdateManager.openWebsite(getApplication(), url)
+    }
+
+    // --- Khmer Educational Document & Picture Creator ---
+
+    fun updateTextbookMeta(topic: String, sourceNotes: String, gradeLabel: String) {
+        _uiState.update {
+            it.copy(
+                textbookDocument = it.textbookDocument.copy(
+                    topic = topic,
+                    sourceNotes = sourceNotes,
+                    gradeLabel = gradeLabel
+                )
+            )
+        }
+    }
+
+    fun updateTextbookPage(index: Int, updatedPage: TextbookPageObject) {
+        _uiState.update { state ->
+            val pages = state.textbookDocument.pages.toMutableList()
+            if (index !in pages.indices) return@update state
+            pages[index] = updatedPage
+            state.copy(textbookDocument = state.textbookDocument.copy(pages = pages))
+        }
+    }
+
+    fun addTextbookPage() {
+        _uiState.update { state ->
+            val isKhmer = state.languageCode.equals("km", ignoreCase = true)
+            val newNum = state.textbookDocument.pages.size + 1
+            val newPage = TextbookPageObject(
+                pageNumber = newNum,
+                headerLabel = if (isKhmer) "មេរៀនទី ${KhmerTextbookPrompts.toKhmerNumerals(newNum)}" else "Lesson $newNum",
+                title = state.textbookDocument.topic.ifBlank { if (isKhmer) "ចំណងជើងថ្មី" else "New Page" },
+                paragraphs = listOf(if (isKhmer) "សរសេរអត្ថបទមេរៀននៅទីនេះ..." else "Write formal educational paragraph here..."),
+                fontFamily = state.textbookDocument.pages.lastOrNull()?.fontFamily ?: TextbookFontFamily.NOTO_SERIF_KHMER,
+                illustrationStyle = state.textbookDocument.pages.lastOrNull()?.illustrationStyle ?: IllustrationStyle.HISTORICAL_ARCHIVAL_MONO
+            )
+            state.copy(
+                textbookDocument = state.textbookDocument.copy(
+                    pages = state.textbookDocument.pages + newPage
+                )
+            )
+        }
+    }
+
+    fun duplicateTextbookPage(index: Int) {
+        _uiState.update { state ->
+            val pages = state.textbookDocument.pages.toMutableList()
+            val src = pages.getOrNull(index) ?: return@update state
+            val copy = src.copy(
+                id = java.util.UUID.randomUUID().toString(),
+                pageNumber = pages.size + 1
+            )
+            pages.add(index + 1, copy)
+            state.copy(textbookDocument = state.textbookDocument.copy(pages = renumberPages(pages)))
+        }
+    }
+
+    fun moveTextbookPage(fromIndex: Int, toIndex: Int) {
+        _uiState.update { state ->
+            val pages = state.textbookDocument.pages.toMutableList()
+            if (fromIndex !in pages.indices || toIndex !in pages.indices) return@update state
+            val item = pages.removeAt(fromIndex)
+            pages.add(toIndex, item)
+            state.copy(textbookDocument = state.textbookDocument.copy(pages = renumberPages(pages)))
+        }
+    }
+
+    fun deleteTextbookPage(index: Int) {
+        _uiState.update { state ->
+            val pages = state.textbookDocument.pages.toMutableList()
+            if (pages.size <= 1 || index !in pages.indices) return@update state
+            pages.removeAt(index)
+            state.copy(textbookDocument = state.textbookDocument.copy(pages = renumberPages(pages)))
+        }
+    }
+
+    private fun renumberPages(pages: List<TextbookPageObject>): List<TextbookPageObject> =
+        pages.mapIndexed { idx, p -> p.copy(pageNumber = idx + 1) }
+
+    fun generateTextbookPagesAi(
+        topic: String,
+        sourceNotes: String,
+        gradeLabel: String,
+        pageCount: Int,
+        style: IllustrationStyle,
+        font: TextbookFontFamily
+    ) {
+        val state = _uiState.value
+        if (state.isGeneratingTextbook) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isGeneratingTextbook = true,
+                    textbookErrorMessage = null,
+                    textbookStatusMessage = if (state.languageCode == "km") "កំពុងសរសេរមេរៀនសៀវភៅពុម្ព..." else "Writing textbook pages..."
+                )
+            }
+            val extraModels = state.availableLiveModels.map { it.id }
+            val result = geminiClient.generateTextbookDocument(
+                customApiKey = state.activeApiKeyInput,
+                preferredModelId = state.selectedModelId,
+                topic = topic,
+                sourceNotes = sourceNotes,
+                gradeLabel = gradeLabel,
+                languageCode = state.languageCode,
+                requestedPages = pageCount,
+                style = style,
+                fontFamily = font,
+                fallbackModelsList = extraModels
+            )
+            result.onSuccess { generatedPages ->
+                _uiState.update {
+                    it.copy(
+                        isGeneratingTextbook = false,
+                        textbookDocument = it.textbookDocument.copy(
+                            topic = topic,
+                            sourceNotes = sourceNotes,
+                            gradeLabel = gradeLabel,
+                            pages = renumberPages(generatedPages)
+                        ),
+                        textbookStatusMessage = if (state.languageCode == "km") {
+                            "បានបង្កើត ${KhmerTextbookPrompts.toKhmerNumerals(generatedPages.size)} ទំព័ររួចរាល់! អ្នកអាចកែសម្រួល និងគូររូបភាពបាន។"
+                        } else {
+                            "Created ${generatedPages.size} editable textbook page(s)!"
+                        }
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isGeneratingTextbook = false,
+                        textbookStatusMessage = null,
+                        textbookErrorMessage = err.localizedMessage ?: "Failed to generate textbook pages."
+                    )
+                }
+            }
+        }
+    }
+
+    fun generateTextbookIllustrationAi(
+        pageIndex: Int,
+        prompt: String,
+        style: IllustrationStyle
+    ) {
+        val state = _uiState.value
+        if (state.isGeneratingTextbookImage) return
+        val isKhmer = state.languageCode.equals("km", ignoreCase = true)
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isGeneratingTextbookImage = true,
+                    textbookErrorMessage = null,
+                    textbookStatusMessage = if (isKhmer) "កំពុងគូររូបភាពសៀវភៅពុម្ព..." else "Drawing textbook illustration..."
+                )
+            }
+            val result = geminiClient.generateIllustrationBytes(
+                customApiKey = state.activeApiKeyInput,
+                prompt = prompt,
+                style = style
+            )
+            result.onSuccess { bytes ->
+                val rawPath = withContext(Dispatchers.IO) {
+                    TextbookImageProcessor.saveBytesToTextbookImage(getApplication(), bytes, prefix = "ai_raw")
+                }
+                if (rawPath != null) {
+                    val styledPath = withContext(Dispatchers.IO) {
+                        TextbookImageProcessor.renderStyledCopy(getApplication(), rawPath, style)
+                    } ?: rawPath
+                    _uiState.update { st ->
+                        val pages = st.textbookDocument.pages.toMutableList()
+                        val target = pages.getOrNull(pageIndex) ?: return@update st
+                        pages[pageIndex] = target.copy(
+                            imagePath = styledPath,
+                            rawOriginalImagePath = rawPath,
+                            imagePrompt = prompt,
+                            illustrationStyle = style,
+                            imageIsAiGenerated = true,
+                            imageCaption = KhmerTextbookPrompts.defaultCaptionForStyle(style, isAiGenerated = true, isKhmer = isKhmer)
+                        )
+                        st.copy(
+                            isGeneratingTextbookImage = false,
+                            textbookDocument = st.textbookDocument.copy(pages = pages),
+                            textbookStatusMessage = if (isKhmer) "បានគូររូបភាពរួចរាល់!" else "Illustration generated!"
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isGeneratingTextbookImage = false,
+                            textbookErrorMessage = "Could not save generated image."
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isGeneratingTextbookImage = false,
+                        textbookStatusMessage = null,
+                        textbookErrorMessage = err.localizedMessage ?: "AI picture generation unavailable on this API key tier."
+                    )
+                }
+            }
+        }
+    }
+
+    fun applyTextbookIllustrationStyle(pageIndex: Int, style: IllustrationStyle) {
+        val state = _uiState.value
+        val page = state.textbookDocument.pages.getOrNull(pageIndex) ?: return
+        val isKhmer = state.languageCode.equals("km", ignoreCase = true)
+        viewModelScope.launch {
+            val sourcePath = page.rawOriginalImagePath ?: page.imagePath
+            val updatedPath = if (!sourcePath.isNullOrBlank() && File(sourcePath).exists()) {
+                withContext(Dispatchers.IO) {
+                    TextbookImageProcessor.renderStyledCopy(getApplication(), sourcePath, style)
+                }
+            } else {
+                page.imagePath
+            }
+            _uiState.update { st ->
+                val pages = st.textbookDocument.pages.toMutableList()
+                val target = pages.getOrNull(pageIndex) ?: return@update st
+                pages[pageIndex] = target.copy(
+                    illustrationStyle = style,
+                    imagePath = updatedPath,
+                    imageCaption = KhmerTextbookPrompts.defaultCaptionForStyle(
+                        style = style,
+                        isAiGenerated = target.imageIsAiGenerated,
+                        isKhmer = isKhmer
+                    )
+                )
+                st.copy(textbookDocument = st.textbookDocument.copy(pages = pages))
+            }
+        }
+    }
+
+    fun setTextbookImageUri(pageIndex: Int, uri: Uri) {
+        val isKhmer = _uiState.value.languageCode.equals("km", ignoreCase = true)
+        viewModelScope.launch {
+            val savedRaw = withContext(Dispatchers.IO) {
+                TextbookImageProcessor.copyUriToTextbookImage(getApplication(), uri, prefix = "user_img")
+            } ?: return@launch
+            val page = _uiState.value.textbookDocument.pages.getOrNull(pageIndex) ?: return@launch
+            val styled = withContext(Dispatchers.IO) {
+                TextbookImageProcessor.renderStyledCopy(getApplication(), savedRaw, page.illustrationStyle)
+            } ?: savedRaw
+            _uiState.update { st ->
+                val pages = st.textbookDocument.pages.toMutableList()
+                val target = pages.getOrNull(pageIndex) ?: return@update st
+                pages[pageIndex] = target.copy(
+                    imagePath = styled,
+                    rawOriginalImagePath = savedRaw,
+                    imageIsAiGenerated = false,
+                    imageCaption = KhmerTextbookPrompts.defaultCaptionForStyle(
+                        target.illustrationStyle,
+                        isAiGenerated = false,
+                        isKhmer = isKhmer
+                    )
+                )
+                st.copy(
+                    textbookDocument = st.textbookDocument.copy(pages = pages),
+                    textbookStatusMessage = if (isKhmer) "បានដាក់រូបភាពរួចរាល់!" else "Image placed on textbook page!"
+                )
+            }
+        }
+    }
+
+    fun setTextbookEmblemUri(pageIndex: Int, uri: Uri) {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                TextbookImageProcessor.copyUriToTextbookImage(getApplication(), uri, prefix = "emblem")
+            } ?: return@launch
+            _uiState.update { st ->
+                val pages = st.textbookDocument.pages.toMutableList()
+                val target = pages.getOrNull(pageIndex) ?: return@update st
+                pages[pageIndex] = target.copy(emblemImagePath = saved)
+                st.copy(textbookDocument = st.textbookDocument.copy(pages = pages))
+            }
+        }
+    }
+
+    fun exportTextbookPdf() {
+        val state = _uiState.value
+        if (state.isExportingTextbookPdf) return
+        val isKhmer = state.languageCode.equals("km", ignoreCase = true)
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isExportingTextbookPdf = true,
+                    textbookErrorMessage = null,
+                    textbookStatusMessage = if (isKhmer) "កំពុងនាំចេញឯកសារ PDF A4..." else "Exporting printable A4 PDF..."
+                )
+            }
+            val result = TextbookPdfExporter.exportDocumentToPdf(
+                context = getApplication(),
+                document = state.textbookDocument,
+                isKhmerNumerals = isKhmer
+            )
+            result.onSuccess { exported ->
+                _uiState.update {
+                    it.copy(
+                        isExportingTextbookPdf = false,
+                        lastExportedPdfPath = exported.file.absolutePath,
+                        textbookStatusMessage = if (isKhmer) {
+                            "បាននាំចេញ PDF (${KhmerTextbookPrompts.toKhmerNumerals(exported.pageCount)} ទំព័រ) រួចរាល់!"
+                        } else {
+                            "Exported ${exported.pageCount}-page A4 PDF successfully!"
+                        }
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isExportingTextbookPdf = false,
+                        textbookStatusMessage = null,
+                        textbookErrorMessage = err.localizedMessage ?: "PDF export failed."
+                    )
+                }
+            }
+        }
     }
 }

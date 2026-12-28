@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
@@ -133,6 +134,8 @@ import com.example.ui.components.ThailandBlockedNoticeCard
 import com.example.ui.components.TutorialPopupDialog
 import com.example.ui.components.UserMessageBubble
 import com.example.ui.theme.AppTheme
+import com.example.ui.theme.luminousGlow
+import com.example.ui.theme.rememberGlowPulse
 import com.example.ui.theme.AppUiTheme
 import kotlinx.coroutines.launch
 import java.io.File
@@ -213,7 +216,27 @@ fun SolverScreen(
     onEditUserMessage: (ChatMessageEntity) -> Unit,
     onCancelEditMessage: () -> Unit,
     onToggleSpeechMode: () -> Unit,
-    onToggleSpeakMessage: (ChatMessageEntity) -> Unit
+    onToggleSpeakMessage: (ChatMessageEntity) -> Unit,
+    // Google Sign-In & Online Updates
+    onContinueWithGoogle: (String) -> Unit = {},
+    onSaveGoogleWebClientId: (String) -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
+    onOpenUpdateWebsite: () -> Unit = {},
+    // Khmer Educational Textbook Creator
+    onUpdateTextbookMeta: (String, String, String) -> Unit = { _, _, _ -> },
+    onGenerateTextbookAi: (String, String, String, Int, com.example.data.document.IllustrationStyle, com.example.data.document.TextbookFontFamily) -> Unit = { _, _, _, _, _, _ -> },
+    onUpdateTextbookPage: (Int, com.example.data.document.TextbookPageObject) -> Unit = { _, _ -> },
+    onGenerateTextbookImageAi: (Int, String, com.example.data.document.IllustrationStyle) -> Unit = { _, _, _ -> },
+    onApplyTextbookStyle: (Int, com.example.data.document.IllustrationStyle) -> Unit = { _, _ -> },
+    onPickTextbookImageForPage: (Int) -> Unit = {},
+    onPickTextbookEmblemForPage: (Int) -> Unit = {},
+    onAddTextbookPage: () -> Unit = {},
+    onDuplicateTextbookPage: (Int) -> Unit = {},
+    onMoveTextbookPage: (Int, Int) -> Unit = { _, _ -> },
+    onDeleteTextbookPage: (Int) -> Unit = {},
+    onExportTextbookPdf: () -> Unit = {},
+    onShareTextbookPdf: (String) -> Unit = {},
+    onOpenTextbookPdf: (String) -> Unit = {}
 ) {
     val strings = uiState.strings
     val listState = rememberLazyListState()
@@ -226,6 +249,7 @@ fun SolverScreen(
     var countrySheetInitialTab by remember { mutableIntStateOf(0) }
     var showHistoryPanel by remember { mutableStateOf(false) }
     var showSettingsPage by remember { mutableStateOf(false) }
+    var showTextbookCreator by remember { mutableStateOf(false) }
     var settingsInitialTab by remember { mutableStateOf(SettingsSidebarTab.API) }
     var showAccountDialog by remember { mutableStateOf(false) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
@@ -287,7 +311,15 @@ fun SolverScreen(
                                 .padding(vertical = 2.dp, horizontal = 2.dp)
                                 .testTag("topbar_logo_account_button")
                         ) {
-                            Box {
+                            val headerGlow = rememberGlowPulse(durationMillis = 2400, minValue = 0.28f, maxValue = 0.72f)
+                            Box(
+                                modifier = Modifier.luminousGlow(
+                                    glowColor = AppTheme.colors.glowAccent,
+                                    elevation = 10.dp,
+                                    shape = RoundedCornerShape(12.dp),
+                                    alpha = headerGlow * 0.65f
+                                )
+                            ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.img_khmer_logo),
                                     contentDescription = strings.authAccountDialogTitle,
@@ -355,6 +387,18 @@ fun SolverScreen(
                             )
                         }
                         IconButton(
+                            onClick = { showTextbookCreator = true },
+                            modifier = Modifier
+                                .size(42.dp)
+                                .testTag("open_textbook_creator_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                                contentDescription = if (isKhmerContext) "បង្កើតសៀវភៅពុម្ព" else "Textbook Creator",
+                                tint = AppTheme.colors.headerAccent
+                            )
+                        }
+                        IconButton(
                             onClick = {
                                 countrySheetInitialTab = 0
                                 showCountrySheet = true
@@ -365,23 +409,8 @@ fun SolverScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Public,
-                                contentDescription = strings.countryAndLanguageTitle,
+                                contentDescription = "ប្រទេស និងកម្មវិធីសិក្សា",
                                 tint = AppTheme.colors.headerAccent
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                countrySheetInitialTab = 1
-                                showCountrySheet = true
-                            },
-                            modifier = Modifier
-                                .size(42.dp)
-                                .testTag("language_selector_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Translate,
-                                contentDescription = strings.searchLanguageHint,
-                                tint = Color.White
                             )
                         }
                         IconButton(
@@ -539,7 +568,8 @@ fun SolverScreen(
                                                     snackbarHostState.showSnackbar(strings.copiedToast)
                                                 }
                                             },
-                                            onEditClick = onEditUserMessage
+                                            onEditClick = onEditUserMessage,
+                                            modifier = Modifier.animateItem()
                                         )
                                     } else {
                                         AssistantMessageBubble(
@@ -560,7 +590,8 @@ fun SolverScreen(
                                             },
                                             onFollowUpClick = { followUp ->
                                                 onQuickPromptClick(followUp)
-                                            }
+                                            },
+                                            modifier = Modifier.animateItem()
                                         )
                                     }
                                 }
@@ -579,7 +610,8 @@ fun SolverScreen(
                                             strings = strings,
                                             onImageClick = { previewImagePath = it },
                                             onCopyClick = {},
-                                            onFollowUpClick = {}
+                                            onFollowUpClick = {},
+                                            modifier = Modifier.animateItem()
                                         )
                                     }
                                 }
@@ -786,7 +818,44 @@ fun SolverScreen(
                     showCountrySheet = true
                 },
                 onOpenTutorial = onReopenTutorial,
+                onCheckForUpdates = onCheckForUpdates,
+                onOpenUpdateWebsite = onOpenUpdateWebsite,
+                isCheckingUpdate = uiState.isCheckingUpdate,
+                updateStatusMessage = uiState.updateStatusMessage,
+                updateErrorMessage = uiState.updateErrorMessage,
                 onClose = { showSettingsPage = false }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showTextbookCreator,
+            enter = slideInHorizontally(animationSpec = tween(320)) { it } + fadeIn(tween(240)),
+            exit = slideOutHorizontally(animationSpec = tween(260)) { it } + fadeOut(tween(200))
+        ) {
+            TextbookCreatorScreen(
+                document = uiState.textbookDocument,
+                languageCode = uiState.languageCode,
+                isGeneratingDoc = uiState.isGeneratingTextbook,
+                isGeneratingImage = uiState.isGeneratingTextbookImage,
+                isExportingPdf = uiState.isExportingTextbookPdf,
+                statusMessage = uiState.textbookStatusMessage,
+                errorMessage = uiState.textbookErrorMessage,
+                lastExportedPdfPath = uiState.lastExportedPdfPath,
+                onBack = { showTextbookCreator = false },
+                onUpdateDocumentMeta = onUpdateTextbookMeta,
+                onGenerateDocumentAi = onGenerateTextbookAi,
+                onUpdatePage = onUpdateTextbookPage,
+                onGenerateIllustrationForPage = onGenerateTextbookImageAi,
+                onApplyStyleToPageImage = onApplyTextbookStyle,
+                onPickImageForPage = onPickTextbookImageForPage,
+                onPickEmblemForPage = onPickTextbookEmblemForPage,
+                onAddPage = onAddTextbookPage,
+                onDuplicatePage = onDuplicateTextbookPage,
+                onMovePage = onMoveTextbookPage,
+                onDeletePage = onDeleteTextbookPage,
+                onExportPdf = onExportTextbookPdf,
+                onSharePdf = onShareTextbookPdf,
+                onOpenPdf = onOpenTextbookPdf
             )
         }
     }
@@ -837,6 +906,9 @@ fun SolverScreen(
             onPickProfilePhoto = onPickProfilePhoto,
             onSignIn = onSignInAccount,
             onSignUp = onSignUpAccount,
+            onContinueWithGoogle = onContinueWithGoogle,
+            googleWebClientId = uiState.googleWebClientId,
+            onSaveGoogleWebClientId = onSaveGoogleWebClientId,
             onSignOut = onSignOutAccount,
             onClearError = onClearAuthError,
             onDismiss = { showAccountDialog = false }
@@ -960,13 +1032,22 @@ private fun WelcomeCurriculumDashboard(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // Redesigned Hero Studio Banner with Christmas Update badge
+        // Redesigned Hero Studio Banner with Luminous White & Blue Glow
         item {
+            val heroGlow = rememberGlowPulse(durationMillis = 2600, minValue = 0.25f, maxValue = 0.58f)
+            val heroShape = RoundedCornerShape(24.dp)
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.5.dp, AppTheme.colors.cardBorderTint.copy(alpha = 0.65f)),
-                tonalElevation = 3.dp,
-                modifier = Modifier.fillMaxWidth()
+                shape = heroShape,
+                border = BorderStroke(1.5.dp, AppTheme.colors.glowAccent.copy(alpha = 0.55f)),
+                tonalElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .luminousGlow(
+                        glowColor = AppTheme.colors.glowPrimary,
+                        elevation = 14.dp,
+                        shape = heroShape,
+                        alpha = heroGlow
+                    )
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Image(
@@ -1118,19 +1199,42 @@ private fun WelcomeCurriculumDashboard(
                     items(featuredSubjects, key = { it.id }) { subject ->
                         val isSelected = subject == uiState.selectedSubject
                         val isNewBadge = subject == SubjectCategory.ART || subject == SubjectCategory.ENGLISH
+                        val cardShape = RoundedCornerShape(16.dp)
                         Surface(
                             onClick = { onSelectSubject(subject) },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surface,
+                            shape = cardShape,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else if (!AppTheme.colors.isDark) {
+                                Color.White
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
                             border = BorderStroke(
                                 width = if (isSelected) 1.75.dp else 1.dp,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                                color = if (isSelected) AppTheme.colors.glowPrimary
+                                else AppTheme.colors.glowPrimary.copy(alpha = 0.20f)
                             ),
-                            tonalElevation = if (isSelected) 3.dp else 1.dp,
+                            tonalElevation = 0.dp,
                             modifier = Modifier
                                 .widthIn(min = 128.dp, max = 180.dp)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.luminousGlow(
+                                            glowColor = AppTheme.colors.glowPrimary,
+                                            elevation = 10.dp,
+                                            shape = cardShape,
+                                            alpha = 0.36f
+                                        )
+                                    } else {
+                                        Modifier.luminousGlow(
+                                            glowColor = AppTheme.colors.glowPrimary,
+                                            elevation = 4.dp,
+                                            shape = cardShape,
+                                            alpha = 0.14f
+                                        )
+                                    }
+                                )
                                 .testTag("studio_subject_card_${subject.id}")
                         ) {
                             Column(
@@ -1453,12 +1557,21 @@ private fun ChatInputBar(
         )
     }
 
+    val composerShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        modifier = Modifier.fillMaxWidth()
+        color = if (!AppTheme.colors.isDark) Color.White else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, AppTheme.colors.glowPrimary.copy(alpha = 0.22f)),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        shape = composerShape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .luminousGlow(
+                glowColor = AppTheme.colors.glowPrimary,
+                elevation = 14.dp,
+                shape = composerShape,
+                alpha = 0.22f
+            )
     ) {
         Column(
             modifier = Modifier
@@ -1928,29 +2041,33 @@ private fun ChatInputBar(
                     }
                 }
 
-                // Context indicator pill inside chat box for Khmer Essay length
+                // Locked Auto Mode indicator pill for Khmer Literature (cannot be changed)
                 if (uiState.selectedSubject == SubjectCategory.LITERATURE) {
-                    val nextLength = when (uiState.essayLength) {
-                        KhmerEssayLength.AUTO -> KhmerEssayLength.LINES_100
-                        KhmerEssayLength.LINES_100 -> KhmerEssayLength.PAGES_3
-                        KhmerEssayLength.PAGES_3 -> KhmerEssayLength.PAGES_5
-                        KhmerEssayLength.PAGES_5 -> KhmerEssayLength.STANDARD
-                        KhmerEssayLength.STANDARD -> KhmerEssayLength.AUTO
-                    }
                     Surface(
-                        onClick = { onEssayLengthSelected(nextLength) },
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                        modifier = Modifier.testTag("essay_length_quick_toggle")
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, AppTheme.colors.glowPrimary.copy(alpha = 0.45f)),
+                        modifier = Modifier.testTag("essay_length_auto_locked_badge")
                     ) {
-                        Text(
-                            text = if (isKhmer) uiState.essayLength.labelKm else uiState.essayLength.labelEn,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = "Auto locked",
+                                tint = AppTheme.colors.glowPrimary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "ស្វ័យប្រវត្តិ (Auto)",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -2088,22 +2205,39 @@ private fun ChatInputBar(
                         }
                     }
                 } else {
+                    val sendGlow = if (hasContent) {
+                        rememberGlowPulse(durationMillis = 1700, minValue = 0.35f, maxValue = 0.78f)
+                    } else {
+                        0f
+                    }
                     Surface(
                         onClick = { if (hasContent) onSendClick() },
                         enabled = hasContent,
                         shape = CircleShape,
                         color = if (hasContent) {
-                            MaterialTheme.colorScheme.primary
+                            AppTheme.colors.glowPrimary
                         } else {
                             MaterialTheme.colorScheme.surfaceVariant
                         },
                         contentColor = if (hasContent) {
-                            MaterialTheme.colorScheme.onPrimary
+                            Color.White
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         modifier = Modifier
                             .size(48.dp)
+                            .then(
+                                if (hasContent) {
+                                    Modifier.luminousGlow(
+                                        glowColor = AppTheme.colors.glowAccent,
+                                        elevation = 10.dp,
+                                        shape = CircleShape,
+                                        alpha = sendGlow
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .testTag("send_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {

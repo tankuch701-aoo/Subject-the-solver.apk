@@ -101,6 +101,9 @@ fun AuthGateScreen(
     onOpenTutorial: () -> Unit,
     onSignIn: (email: String, password: String, useOAuth: Boolean, tokenInput: String) -> Unit,
     onSignUp: (name: String, email: String, password: String, confirmPassword: String, useOAuth: Boolean, tokenInput: String) -> Unit,
+    onContinueWithGoogle: (webClientIdOverride: String) -> Unit,
+    googleWebClientId: String = "",
+    onSaveGoogleWebClientId: (String) -> Unit = {},
     onClearError: () -> Unit
 ) {
     val isKhmer = languageCode.equals("km", ignoreCase = true)
@@ -209,6 +212,9 @@ fun AuthGateScreen(
                     onPickProfilePhoto = onPickProfilePhoto,
                     onSignIn = onSignIn,
                     onSignUp = onSignUp,
+                    onContinueWithGoogle = onContinueWithGoogle,
+                    googleWebClientId = googleWebClientId,
+                    onSaveGoogleWebClientId = onSaveGoogleWebClientId,
                     onClearError = onClearError
                 )
             }
@@ -247,6 +253,9 @@ fun AccountProfileDialog(
     onPickProfilePhoto: () -> Unit,
     onSignIn: (email: String, password: String, useOAuth: Boolean, tokenInput: String) -> Unit,
     onSignUp: (name: String, email: String, password: String, confirmPassword: String, useOAuth: Boolean, tokenInput: String) -> Unit,
+    onContinueWithGoogle: (webClientIdOverride: String) -> Unit,
+    googleWebClientId: String = "",
+    onSaveGoogleWebClientId: (String) -> Unit = {},
     onSignOut: () -> Unit,
     onClearError: () -> Unit,
     onDismiss: () -> Unit
@@ -398,6 +407,9 @@ fun AccountProfileDialog(
                         onPickProfilePhoto = onPickProfilePhoto,
                         onSignIn = onSignIn,
                         onSignUp = onSignUp,
+                        onContinueWithGoogle = onContinueWithGoogle,
+                        googleWebClientId = googleWebClientId,
+                        onSaveGoogleWebClientId = onSaveGoogleWebClientId,
                         onClearError = onClearError
                     )
                 }
@@ -419,6 +431,9 @@ private fun AuthFormContent(
     onPickProfilePhoto: () -> Unit,
     onSignIn: (email: String, password: String, useOAuth: Boolean, tokenInput: String) -> Unit,
     onSignUp: (name: String, email: String, password: String, confirmPassword: String, useOAuth: Boolean, tokenInput: String) -> Unit,
+    onContinueWithGoogle: (webClientIdOverride: String) -> Unit,
+    googleWebClientId: String = "",
+    onSaveGoogleWebClientId: (String) -> Unit = {},
     onClearError: () -> Unit
 ) {
     val context = LocalContext.current
@@ -431,6 +446,8 @@ private fun AuthFormContent(
     var tokenInput by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var showQuickTokenDialog by remember { mutableStateOf(false) }
+    var showGoogleConfigDialog by remember { mutableStateOf(false) }
+    var clientIdInput by remember(googleWebClientId) { mutableStateOf(googleWebClientId) }
 
     Column(
         modifier = Modifier
@@ -789,6 +806,109 @@ private fun AuthFormContent(
                 )
             }
         }
+
+        // Divider + Continue with Google button (Real Jetpack Credential Manager)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            androidx.compose.material3.HorizontalDivider(modifier = Modifier.weight(1f))
+            Text(
+                text = "OR",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            androidx.compose.material3.HorizontalDivider(modifier = Modifier.weight(1f))
+        }
+
+        OutlinedButton(
+            onClick = { onContinueWithGoogle(googleWebClientId) },
+            enabled = !isProcessing,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("auth_continue_with_google_button")
+        ) {
+            GoogleGIcon(modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.size(10.dp))
+            Text(
+                text = if (strings.authSignInTab.contains("ចូល")) "បន្តជាមួយ Google" else "Continue with Google",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        TextButton(
+            onClick = { showGoogleConfigDialog = true },
+            modifier = Modifier.testTag("auth_google_client_id_setup_button")
+        ) {
+            Text(
+                text = if (strings.authSignInTab.contains("ចូល")) {
+                    "កំណត់ Google Web Client ID (បើត្រូវការ)"
+                } else {
+                    "Configure Google Web Client ID"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+    if (showGoogleConfigDialog) {
+        Dialog(onDismissRequest = { showGoogleConfigDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Google OAuth Web Client ID",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        text = "Paste your Web OAuth 2.0 Client ID (*.apps.googleusercontent.com) from Google Cloud Console or set GOOGLE_WEB_CLIENT_ID in AI Studio Secrets.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = clientIdInput,
+                        onValueChange = { clientIdInput = it },
+                        label = { Text("Web Client ID") },
+                        placeholder = { Text("123456-abc.apps.googleusercontent.com") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showGoogleConfigDialog = false },
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text(strings.close)
+                        }
+                        Button(
+                            onClick = {
+                                onSaveGoogleWebClientId(clientIdInput.trim())
+                                showGoogleConfigDialog = false
+                            },
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Save")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (showQuickTokenDialog) {
@@ -898,5 +1018,62 @@ fun ProfileAvatarBox(
                 color = AppTheme.colors.headerAccent
             )
         }
+    }
+}
+
+@Composable
+private fun GoogleGIcon(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = w * 0.2f
+        val rect = androidx.compose.ui.geometry.Rect(
+            stroke / 2f,
+            stroke / 2f,
+            w - stroke / 2f,
+            h - stroke / 2f
+        )
+        drawArc(
+            color = Color(0xFF4285F4),
+            startAngle = -35f,
+            sweepAngle = 75f,
+            useCenter = false,
+            topLeft = rect.topLeft,
+            size = rect.size,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+        )
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 40f,
+            sweepAngle = 95f,
+            useCenter = false,
+            topLeft = rect.topLeft,
+            size = rect.size,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+        )
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = 135f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = rect.topLeft,
+            size = rect.size,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+        )
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = 225f,
+            sweepAngle = 100f,
+            useCenter = false,
+            topLeft = rect.topLeft,
+            size = rect.size,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+        )
+        drawLine(
+            color = Color(0xFF4285F4),
+            start = androidx.compose.ui.geometry.Offset(w * 0.52f, h * 0.5f),
+            end = androidx.compose.ui.geometry.Offset(w - stroke * 0.35f, h * 0.5f),
+            strokeWidth = stroke * 0.9f
+        )
     }
 }

@@ -80,9 +80,8 @@ fun CountryCurriculumSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedTab by remember { mutableIntStateOf(initialTab) }
+    var selectedTab by remember { mutableIntStateOf(if (initialTab == 0) 0 else 1) }
     var countryQuery by remember { mutableStateOf("") }
-    var languageQuery by remember { mutableStateOf("") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -98,7 +97,7 @@ fun CountryCurriculumSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = strings.countryAndLanguageTitle,
+                text = "ប្រទេស និងកម្មវិធីសិក្សា",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
 
@@ -106,19 +105,13 @@ fun CountryCurriculumSheet(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Country", maxLines = 1) },
+                    text = { Text("ប្រទេស", maxLines = 1) },
                     icon = { Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Language", maxLines = 1) },
-                    icon = { Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    text = { Text("Curriculum", maxLines = 1) },
+                    text = { Text("កម្មវិធីសិក្សា", maxLines = 1) },
                     icon = { Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 )
             }
@@ -138,26 +131,12 @@ fun CountryCurriculumSheet(
                         strings = strings,
                         onSelectCountry = {
                             onSelectCountry(it)
-                            selectedTab = 2
+                            selectedTab = 1
                         },
                         onSelectCustomCountry = {
                             onSelectCustomCountry(it)
-                            selectedTab = 2
+                            selectedTab = 1
                         }
-                    )
-                }
-                1 -> {
-                    LanguageTabContent(
-                        query = languageQuery,
-                        onQueryChange = {
-                            languageQuery = it
-                            if (RegionPolicy.isDisallowedQueryOrCode(it)) {
-                                onThailandQueryDetected()
-                            }
-                        },
-                        activeLanguageCode = activeLanguageCode,
-                        strings = strings,
-                        onSelectLanguage = onSelectLanguage
                     )
                 }
                 else -> {

@@ -39,7 +39,9 @@ data class UserPreferences(
     val christmasBackgroundEnabled: Boolean,
     val generatedAccessToken: String,
     val oauthTokenVerified: Boolean,
-    val authUseOAuth: Boolean
+    val authUseOAuth: Boolean,
+    val pendingUpdateJson: String = "",
+    val googleWebClientId: String = ""
 ) {
     val activeApiKeyInput: String
         get() = when (apiKeyMode) {
@@ -69,14 +71,16 @@ class PreferencesRepository(private val context: Context) {
         val OAUTH_ACCESS_TOKEN = stringPreferencesKey("oauth_access_token")
         val OAUTH_TOKEN_VERIFIED = booleanPreferencesKey("oauth_token_verified")
         val AUTH_USE_OAUTH = booleanPreferencesKey("auth_use_oauth")
+        val PENDING_UPDATE_JSON = stringPreferencesKey("pending_mandatory_update_json")
+        val GOOGLE_WEB_CLIENT_ID = stringPreferencesKey("google_web_client_id")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
         val rawCountry = prefs[Keys.COUNTRY_CODE] ?: RegionPolicy.resolveSafeDefaultCountryCode()
         val safeCountry = if (RegionPolicy.isDisallowedQueryOrCode(rawCountry)) "KH" else rawCountry
 
-        val rawLang = prefs[Keys.LANGUAGE_CODE] ?: RegionPolicy.resolveSafeDefaultLanguageCode()
-        val safeLang = if (RegionPolicy.isDisallowedQueryOrCode(rawLang)) "km" else rawLang
+        // Khmer language is permanently active automatically (language switcher removed)
+        val safeLang = "km"
 
         val customCountry = prefs[Keys.CUSTOM_COUNTRY_NAME]?.takeUnless {
             RegionPolicy.isDisallowedQueryOrCode(it)
@@ -95,7 +99,8 @@ class PreferencesRepository(private val context: Context) {
         val customApiKey = GeminiApiClient.sanitizeApiKey(ApiKeyCrypto.decrypt(rawCustomKey))
 
         val modelId = GeminiModelCatalog.sanitizeOrMigrateModelId(prefs[Keys.SELECTED_MODEL_ID])
-        val essayLength = KhmerEssayLength.fromId(prefs[Keys.ESSAY_LENGTH])
+        // Khmer subject writing length is permanently locked to Auto mode
+        val essayLength = KhmerEssayLength.AUTO
         val loggedInUserId = prefs[Keys.LOGGED_IN_USER_ID]?.takeIf { it > 0L }
         val hideTutorial = prefs[Keys.HIDE_ONBOARDING_TUTORIAL] ?: false
         val uiTheme = AppUiTheme.fromId(prefs[Keys.UI_THEME_ID])
@@ -106,6 +111,8 @@ class PreferencesRepository(private val context: Context) {
         val generatedToken = OAuthTokenManager.sanitizeToken(ApiKeyCrypto.decrypt(rawToken))
         val tokenVerified = (prefs[Keys.OAUTH_TOKEN_VERIFIED] ?: false) && generatedToken.isNotEmpty()
         val authUseOAuth = prefs[Keys.AUTH_USE_OAUTH] ?: false
+        val pendingUpdateJson = prefs[Keys.PENDING_UPDATE_JSON].orEmpty()
+        val googleWebClientId = prefs[Keys.GOOGLE_WEB_CLIENT_ID].orEmpty().trim()
 
         UserPreferences(
             countryCode = safeCountry,
@@ -126,7 +133,9 @@ class PreferencesRepository(private val context: Context) {
             christmasBackgroundEnabled = christmasBg,
             generatedAccessToken = generatedToken,
             oauthTokenVerified = tokenVerified,
-            authUseOAuth = authUseOAuth
+            authUseOAuth = authUseOAuth,
+            pendingUpdateJson = pendingUpdateJson,
+            googleWebClientId = googleWebClientId
         )
     }
 
@@ -149,7 +158,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun updateLanguage(languageCode: String) {
         if (RegionPolicy.isDisallowedQueryOrCode(languageCode)) return
         context.dataStore.edit { prefs ->
-            prefs[Keys.LANGUAGE_CODE] = languageCode
+            prefs[Keys.LANGUAGE_CODE] = "km"
         }
     }
 
@@ -206,9 +215,9 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun updateEssayLength(length: KhmerEssayLength) {
+    suspend fun updateEssayLength(@Suppress("UNUSED_PARAMETER") length: KhmerEssayLength) {
         context.dataStore.edit { prefs ->
-            prefs[Keys.ESSAY_LENGTH] = length.id
+            prefs[Keys.ESSAY_LENGTH] = KhmerEssayLength.AUTO.id
         }
     }
 
@@ -271,6 +280,27 @@ class PreferencesRepository(private val context: Context) {
     suspend fun updateAuthUseOAuth(useOAuth: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.AUTH_USE_OAUTH] = useOAuth
+        }
+    }
+
+    suspend fun updatePendingUpdateJson(json: String?) {
+        context.dataStore.edit { prefs ->
+            if (json.isNullOrBlank()) {
+                prefs.remove(Keys.PENDING_UPDATE_JSON)
+            } else {
+                prefs[Keys.PENDING_UPDATE_JSON] = json
+            }
+        }
+    }
+
+    suspend fun updateGoogleWebClientId(clientId: String) {
+        val clean = clientId.trim()
+        context.dataStore.edit { prefs ->
+            if (clean.isEmpty()) {
+                prefs.remove(Keys.GOOGLE_WEB_CLIENT_ID)
+            } else {
+                prefs[Keys.GOOGLE_WEB_CLIENT_ID] = clean
+            }
         }
     }
 }

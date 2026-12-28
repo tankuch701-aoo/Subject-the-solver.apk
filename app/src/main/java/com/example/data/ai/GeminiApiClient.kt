@@ -11,6 +11,10 @@ import com.example.data.curriculum.GradeLevel
 import com.example.data.curriculum.KhmerEssayLength
 import com.example.data.curriculum.KhmerOutputSanitizer
 import com.example.data.curriculum.SubjectCategory
+import com.example.data.document.IllustrationStyle
+import com.example.data.document.KhmerTextbookPrompts
+import com.example.data.document.TextbookFontFamily
+import com.example.data.document.TextbookPageObject
 import com.example.data.local.ChatMessageEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -90,10 +94,9 @@ class GeminiApiClient(
     private val fallbackModels = listOf(
         "gemini-3.8-flash",
         "gemini-flash-latest",
-        "gemini-3.6-flash",
         "gemini-3.5-flash-lite",
-        "gemini-4-hydrogen",
-        "gemini-2.5-flash"
+        "gemini-3.6-flash",
+        "gemini-4-hydrogen"
     )
 
     companion object {
@@ -412,7 +415,8 @@ class GeminiApiClient(
         response.use { res ->
             val body = res.body ?: throw GeminiApiException(res.code, "Empty response body from Gemini API.")
             val reader = body.byteStream().bufferedReader(Charsets.UTF_8)
-            val accumulated = StringBuilder()
+            val accumulatedThought = StringBuilder()
+            val accumulatedAnswer = StringBuilder()
 
             while (true) {
                 currentCoroutineContext().ensureActive()
@@ -420,20 +424,34 @@ class GeminiApiClient(
                 if (line.startsWith("data:")) {
                     val jsonStr = line.removePrefix("data:").trim()
                     if (jsonStr.isEmpty() || jsonStr == "[DONE]") continue
-                    val chunkText = extractTextFromCandidateJson(jsonStr)
-                    if (chunkText.isNotEmpty()) {
-                        accumulated.append(chunkText)
-                        val sanitized = KhmerOutputSanitizer.sanitizeIfKhmer(
-                            text = accumulated.toString(),
-                            countryCode = country.countryCode,
-                            languageCode = languageCode
-                        )
-                        emit(StreamSolveUpdate(text = sanitized, usedModelId = resolvedModelId))
+                    val (thoughtChunk, answerChunk) = extractThoughtAndTextFromCandidateJson(jsonStr)
+                    if (thoughtChunk.isNotEmpty() || answerChunk.isNotEmpty()) {
+                        if (thoughtChunk.isNotEmpty()) accumulatedThought.append(thoughtChunk)
+                        if (answerChunk.isNotEmpty()) accumulatedAnswer.append(answerChunk)
+
+                        val rawAnswer = accumulatedAnswer.toString()
+                        val parsedInline = AiThoughtParser.parse(rawAnswer)
+                        val combinedThought = listOf(
+                            accumulatedThought.toString().trim(),
+                            parsedInline.thoughtText
+                        ).filter { it.isNotEmpty() }.joinToString("\n\n")
+
+                        val sanitizedAnswer = if (parsedInline.answerText.isNotEmpty()) {
+                            KhmerOutputSanitizer.sanitizeIfKhmer(
+                                text = parsedInline.answerText,
+                                countryCode = country.countryCode,
+                                languageCode = languageCode
+                            )
+                        } else {
+                            ""
+                        }
+                        val formatted = AiThoughtParser.formatBlock(combinedThought, sanitizedAnswer)
+                        emit(StreamSolveUpdate(text = formatted, usedModelId = resolvedModelId))
                     }
                 }
             }
 
-            if (accumulated.isBlank()) {
+            if (accumulatedAnswer.isBlank() && accumulatedThought.isBlank()) {
                 throw GeminiApiException(500, "Gemini API ($resolvedModelId) returned an empty solution.")
             }
         }
@@ -650,15 +668,29 @@ class GeminiApiClient(
         var lastErr = ""
 
         for (candidate in candidates) {
-            val resp = callStreamEndpoint(apiKey, candidate, payloadJson, withAndroidHeaders = false)
+            var activePayload = payloadJson
+            var resp = callStreamEndpoint(apiKey, candidate, activePayload, withAndroidHeaders = false)
             if (resp.isSuccessful) return resp to candidate
 
             lastCode = resp.code
             lastErr = resp.body?.string().orEmpty()
             resp.close()
 
+            // Gracefully strip thinkingConfig if this specific model does not support includeThoughts
+            if (lastCode == 400 && (lastErr.contains("thinking", ignoreCase = true) ||
+                    lastErr.contains("includeThoughts", ignoreCase = true) ||
+                    lastErr.contains("thought", ignoreCase = true))
+            ) {
+                activePayload = stripThinkingConfig(activePayload)
+                resp = callStreamEndpoint(apiKey, candidate, activePayload, withAndroidHeaders = false)
+                if (resp.isSuccessful) return resp to candidate
+                lastCode = resp.code
+                lastErr = resp.body?.string().orEmpty()
+                resp.close()
+            }
+
             if (shouldRetryWithAndroidIdentity(lastCode, lastErr)) {
-                val retryResp = callStreamEndpoint(apiKey, candidate, payloadJson, withAndroidHeaders = true)
+                val retryResp = callStreamEndpoint(apiKey, candidate, activePayload, withAndroidHeaders = true)
                 if (retryResp.isSuccessful) return retryResp to candidate
                 lastCode = retryResp.code
                 lastErr = retryResp.body?.string().orEmpty()
@@ -849,6 +881,7 @@ class GeminiApiClient(
               FUSION: Clear step explaining how lines, shapes, colors, or concepts fuse together into the final picture
               [/VISUAL_BLUEPRINT]
             - IMPORTANT: Inside [VISUAL_BLUEPRINT], only use color names from: blue, maroon, gold, teal, indigo, coral, emerald, purple. NEVER use '*', '#', '{', or '}' anywhere inside or outside the blueprint!
+            - TEXTBOOK PICTURE QUALITY & PROVENANCE: Follow traditional Cambodian educational textbook style when describing pictures (formal, clear, topic-matched, rectangular landscape proportions, never inventing official national emblems, never presenting AI recreations as authentic archival photos).
             """.trimIndent()
         }
 
@@ -1027,28 +1060,47 @@ class GeminiApiClient(
         root.put("generationConfig", JSONObject().apply {
             put("temperature", temperature)
             put("maxOutputTokens", 32768)
+            put("thinkingConfig", JSONObject().apply {
+                put("includeThoughts", true)
+            })
         })
 
         return root.toString()
     }
 
-    private fun extractTextFromCandidateJson(jsonStr: String): String {
+    private fun stripThinkingConfig(payloadJson: String): String {
+        return runCatching {
+            val obj = JSONObject(payloadJson)
+            obj.optJSONObject("generationConfig")?.remove("thinkingConfig")
+            obj.toString()
+        }.getOrDefault(payloadJson)
+    }
+
+    private fun extractThoughtAndTextFromCandidateJson(jsonStr: String): Pair<String, String> {
         return runCatching {
             val obj = JSONObject(jsonStr)
-            val candidates = obj.optJSONArray("candidates") ?: return ""
-            if (candidates.length() == 0) return ""
-            val content = candidates.getJSONObject(0).optJSONObject("content") ?: return ""
-            val parts = content.optJSONArray("parts") ?: return ""
-            val sb = StringBuilder()
+            val candidates = obj.optJSONArray("candidates") ?: return "" to ""
+            if (candidates.length() == 0) return "" to ""
+            val content = candidates.getJSONObject(0).optJSONObject("content") ?: return "" to ""
+            val parts = content.optJSONArray("parts") ?: return "" to ""
+            val thoughtSb = StringBuilder()
+            val answerSb = StringBuilder()
             for (i in 0 until parts.length()) {
                 val part = parts.optJSONObject(i) ?: continue
-                if (part.optBoolean("thought", false)) continue
                 val t = part.optString("text", "")
-                if (t.isNotEmpty()) sb.append(t)
+                if (t.isEmpty()) continue
+                if (part.optBoolean("thought", false)) {
+                    thoughtSb.append(t)
+                } else {
+                    answerSb.append(t)
+                }
             }
-            sb.toString()
-        }.getOrDefault("")
+            thoughtSb.toString() to answerSb.toString()
+        }.getOrDefault("" to "")
     }
+
+    private fun extractTextFromCandidateJson(jsonStr: String): String =
+        extractThoughtAndTextFromCandidateJson(jsonStr).second
 
     private fun extractBlockOrFinishReason(jsonStr: String): String? {
         return runCatching {
@@ -1073,30 +1125,240 @@ class GeminiApiClient(
         if (effectiveKey.isEmpty() || textChunk.isBlank()) return@withContext null
 
         val ttsModels = listOf(
+            "gemini-3.8-flash-tts",
+            "gemini-3.8-flash-lite-tts",
             "gemini-2.5-flash-preview-tts",
             "gemini-2.5-pro-preview-tts"
         )
-        val payload = JSONObject().apply {
-            put("contents", JSONArray().put(JSONObject().apply {
-                put("role", "user")
-                put("parts", JSONArray().put(JSONObject().put("text", textChunk)))
-            }))
-            put("generationConfig", JSONObject().apply {
-                put("responseModalities", JSONArray().put("AUDIO"))
-                put("speechConfig", JSONObject().apply {
-                    put("voiceConfig", JSONObject().apply {
-                        put("prebuiltVoiceConfig", JSONObject().apply {
-                            put("voiceName", voiceName)
+        val voicesToTry = listOf(voiceName, "Orus", "Fenrir").distinct()
+
+        for (ttsModel in ttsModels) {
+            var modelUnavailable = false
+            for (selectedVoice in voicesToTry) {
+                if (modelUnavailable) break
+                val payload = JSONObject().apply {
+                    put("contents", JSONArray().put(JSONObject().apply {
+                        put("role", "user")
+                        put("parts", JSONArray().put(JSONObject().put("text", textChunk)))
+                    }))
+                    put("generationConfig", JSONObject().apply {
+                        put("responseModalities", JSONArray().put("AUDIO"))
+                        put("speechConfig", JSONObject().apply {
+                            put("voiceConfig", JSONObject().apply {
+                                put("prebuiltVoiceConfig", JSONObject().apply {
+                                    put("voiceName", selectedVoice)
+                                })
+                            })
                         })
                     })
-                })
+                }.toString()
+
+                try {
+                    val req = Request.Builder()
+                        .url("https://generativelanguage.googleapis.com/v1beta/models/$ttsModel:generateContent")
+                        .cacheControl(CacheControl.FORCE_NETWORK)
+                        .addHeader("Cache-Control", "no-store")
+                        .addHeader("x-goog-api-key", effectiveKey)
+                        .addHeader("Content-Type", "application/json")
+                        .post(payload.toRequestBody(jsonMediaType))
+                        .build()
+
+                    val ttsClient = probeClient.newBuilder()
+                        .readTimeout(35, TimeUnit.SECONDS)
+                        .callTimeout(45, TimeUnit.SECONDS)
+                        .build()
+
+                    ttsClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            val err = resp.body?.string().orEmpty()
+                            Log.w(TAG, "TTS model $ttsModel ($selectedVoice) returned ${resp.code}: $err")
+                            if (resp.code == 404 || resp.code == 403 || resp.code == 401) {
+                                modelUnavailable = true
+                            }
+                            return@use
+                        }
+                        val raw = resp.body?.string().orEmpty()
+                        val obj = JSONObject(raw)
+                        val parts = obj.optJSONArray("candidates")
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("content")
+                            ?.optJSONArray("parts")
+                            ?: return@use
+                        for (i in 0 until parts.length()) {
+                            val inline = parts.optJSONObject(i)?.optJSONObject("inlineData") ?: continue
+                            val b64 = inline.optString("data", "")
+                            val mime = inline.optString("mimeType", "audio/L16;rate=24000")
+                            if (b64.isNotBlank()) {
+                                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                                if (bytes.isNotEmpty()) {
+                                    return@withContext bytes to mime
+                                }
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "TTS audio synthesis failed for $ttsModel ($selectedVoice)", e)
+                }
+            }
+        }
+        null
+    }
+
+    suspend fun generateTextbookDocument(
+        customApiKey: String,
+        preferredModelId: String,
+        topic: String,
+        sourceNotes: String,
+        gradeLabel: String,
+        languageCode: String,
+        requestedPages: Int,
+        style: IllustrationStyle,
+        fontFamily: TextbookFontFamily,
+        fallbackModelsList: List<String> = emptyList()
+    ): Result<List<TextbookPageObject>> = withContext(Dispatchers.IO) {
+        val effectiveKey = resolveEffectiveApiKey(customApiKey)
+        if (effectiveKey.isEmpty()) {
+            return@withContext Result.failure(MissingGeminiApiKeyException())
+        }
+        val isKhmer = languageCode.equals("km", ignoreCase = true)
+        val safePageCount = requestedPages.coerceIn(1, 5)
+        val targetLang = if (isKhmer) "formal educational Khmer (ភាសាខ្មែរផ្លូវការ)" else "formal educational English"
+
+        val userPrompt = buildString {
+            appendLine("Create a $safePageCount-page traditional Cambodian educational textbook document in $targetLang.")
+            appendLine("Topic: $topic")
+            appendLine("School Level: $gradeLabel")
+            appendLine("Preferred Illustration Style: ${style.labelEn} (${style.promptSuffix})")
+            if (sourceNotes.isNotBlank()) {
+                appendLine("USER SOURCE MATERIAL (preserve its terminology, organization, and facts strictly — do not invent facts):")
+                appendLine(sourceNotes)
+            }
+            appendLine()
+            appendLine("OUTPUT STRICTLY IN THIS EDITABLE BLOCK FORMAT (so text and images remain separate editable objects):")
+            appendLine("[PAGE]")
+            appendLine("HEADER_LABEL: (short optional lesson label like មេរៀនទី ១ or Lesson 1 — never invent official national insignia)")
+            appendLine("TITLE: (bold centered textbook heading)")
+            appendLine("IMAGE_PROMPT: (detailed English image-generation prompt matching the exact topic, landscape textbook style: ${style.promptSuffix})")
+            appendLine("IMAGE_CAPTION: (honest caption noting AI-generated educational recreation if historical/illustrated)")
+            appendLine("PARAGRAPH: (first complete, formal paragraph introducing the topic)")
+            appendLine("PARAGRAPH: (second complete, coherent paragraph with background and key details)")
+            appendLine("PARAGRAPH: (third paragraph elaborating clearly and concluding naturally)")
+            appendLine("[/PAGE]")
+            appendLine("Repeat [PAGE]...[/PAGE] for all $safePageCount pages. Never use markdown '*', '#', '{', or '}'.")
+        }
+
+        val payload = JSONObject().apply {
+            put("systemInstruction", JSONObject().apply {
+                put("parts", JSONArray().put(JSONObject().put("text", KhmerTextbookPrompts.MASTER_SYSTEM_PROMPT)))
+            })
+            put("contents", JSONArray().put(JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))
+            }))
+            put("generationConfig", JSONObject().apply {
+                put("temperature", 0.3)
+                put("maxOutputTokens", 8192)
             })
         }.toString()
 
-        for (ttsModel in ttsModels) {
+        runCatching {
+            val (rawText, _) = executeUnaryWithFallback(
+                apiKey = effectiveKey,
+                preferredModel = preferredModelId,
+                extraFallbacks = fallbackModelsList,
+                payloadJson = payload
+            )
+            if (rawText.isBlank()) throw IllegalStateException("Empty textbook response from Gemini.")
+            KhmerTextbookPrompts.parseStructuredTextbookResponse(
+                rawText = rawText,
+                fallbackTopic = topic,
+                defaultStyle = style,
+                defaultFont = fontFamily,
+                isKhmer = isKhmer
+            )
+        }
+    }
+
+    suspend fun generateIllustrationBytes(
+        customApiKey: String,
+        prompt: String,
+        style: IllustrationStyle
+    ): Result<ByteArray> = withContext(Dispatchers.IO) {
+        val effectiveKey = resolveEffectiveApiKey(customApiKey)
+        if (effectiveKey.isEmpty()) {
+            return@withContext Result.failure(MissingGeminiApiKeyException())
+        }
+        val fullPrompt = "${prompt.trim()}, ${style.promptSuffix}"
+
+        // 1. Try Imagen 3 / Imagen 4 predict endpoints
+        val imagenModels = listOf(
+            "imagen-3.0-generate-002",
+            "imagen-4.0-generate-preview-06-06"
+        )
+        var lastError = ""
+        for (model in imagenModels) {
             try {
+                val predictBody = JSONObject().apply {
+                    put("instances", JSONArray().put(JSONObject().put("prompt", fullPrompt)))
+                    put("parameters", JSONObject().apply {
+                        put("sampleCount", 1)
+                        put("aspectRatio", "16:9")
+                    })
+                }.toString()
                 val req = Request.Builder()
-                    .url("https://generativelanguage.googleapis.com/v1beta/models/$ttsModel:generateContent")
+                    .url("https://generativelanguage.googleapis.com/v1beta/models/$model:predict")
+                    .cacheControl(CacheControl.FORCE_NETWORK)
+                    .addHeader("Cache-Control", "no-store")
+                    .addHeader("x-goog-api-key", effectiveKey)
+                    .addHeader("Content-Type", "application/json")
+                    .post(predictBody.toRequestBody(jsonMediaType))
+                    .build()
+
+                probeClient.newBuilder().readTimeout(45, TimeUnit.SECONDS).callTimeout(55, TimeUnit.SECONDS).build()
+                    .newCall(req).execute().use { resp ->
+                        val body = resp.body?.string().orEmpty()
+                        if (resp.isSuccessful) {
+                            val b64 = JSONObject(body)
+                                .optJSONArray("predictions")
+                                ?.optJSONObject(0)
+                                ?.optString("bytesBase64Encoded", "")
+                                .orEmpty()
+                            if (b64.isNotBlank()) {
+                                val decoded = Base64.decode(b64, Base64.DEFAULT)
+                                if (decoded.isNotEmpty()) return@withContext Result.success(decoded)
+                            }
+                        } else {
+                            lastError = parseApiErrorMessage(body, resp.code)
+                        }
+                    }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e.localizedMessage ?: "Imagen request failed"
+            }
+        }
+
+        // 2. Fallback: Gemini native image generation models (generateContent with IMAGE modality)
+        val geminiImageModels = listOf(
+            "gemini-2.5-flash-image-preview",
+            "gemini-2.5-flash-image",
+            "gemini-2.0-flash-exp-image-generation"
+        )
+        for (model in geminiImageModels) {
+            try {
+                val payload = JSONObject().apply {
+                    put("contents", JSONArray().put(JSONObject().apply {
+                        put("role", "user")
+                        put("parts", JSONArray().put(JSONObject().put("text", "Generate one landscape textbook illustration (no text, no frame): $fullPrompt")))
+                    }))
+                    put("generationConfig", JSONObject().apply {
+                        put("responseModalities", JSONArray().put("TEXT").put("IMAGE"))
+                    })
+                }.toString()
+                val req = Request.Builder()
+                    .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
                     .cacheControl(CacheControl.FORCE_NETWORK)
                     .addHeader("Cache-Control", "no-store")
                     .addHeader("x-goog-api-key", effectiveKey)
@@ -1104,38 +1366,42 @@ class GeminiApiClient(
                     .post(payload.toRequestBody(jsonMediaType))
                     .build()
 
-                probeClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) {
-                        val err = resp.body?.string().orEmpty()
-                        Log.w(TAG, "TTS model $ttsModel returned ${resp.code}: $err")
-                        return@use
-                    }
-                    val raw = resp.body?.string().orEmpty()
-                    val obj = JSONObject(raw)
-                    val parts = obj.optJSONArray("candidates")
-                        ?.optJSONObject(0)
-                        ?.optJSONObject("content")
-                        ?.optJSONArray("parts")
-                        ?: return@use
-                    for (i in 0 until parts.length()) {
-                        val inline = parts.optJSONObject(i)?.optJSONObject("inlineData") ?: continue
-                        val b64 = inline.optString("data", "")
-                        val mime = inline.optString("mimeType", "audio/L16;rate=24000")
-                        if (b64.isNotBlank()) {
-                            val bytes = Base64.decode(b64, Base64.DEFAULT)
-                            if (bytes.isNotEmpty()) {
-                                return@withContext bytes to mime
+                probeClient.newBuilder().readTimeout(45, TimeUnit.SECONDS).callTimeout(55, TimeUnit.SECONDS).build()
+                    .newCall(req).execute().use { resp ->
+                        val body = resp.body?.string().orEmpty()
+                        if (resp.isSuccessful) {
+                            val parts = JSONObject(body)
+                                .optJSONArray("candidates")
+                                ?.optJSONObject(0)
+                                ?.optJSONObject("content")
+                                ?.optJSONArray("parts")
+                            if (parts != null) {
+                                for (i in 0 until parts.length()) {
+                                    val inline = parts.optJSONObject(i)?.optJSONObject("inlineData") ?: continue
+                                    val mime = inline.optString("mimeType", "")
+                                    val b64 = inline.optString("data", "")
+                                    if (mime.startsWith("image/", ignoreCase = true) && b64.isNotBlank()) {
+                                        val decoded = Base64.decode(b64, Base64.DEFAULT)
+                                        if (decoded.isNotEmpty()) return@withContext Result.success(decoded)
+                                    }
+                                }
                             }
+                        } else {
+                            lastError = parseApiErrorMessage(body, resp.code)
                         }
                     }
-                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "TTS audio synthesis failed for $ttsModel", e)
+                lastError = e.localizedMessage ?: "Gemini image generation failed"
             }
         }
-        null
+
+        Result.failure(
+            IllegalStateException(
+                lastError.ifBlank { "Image generation model is not enabled on this API key tier. You can upload a photo directly or enable Gemini/Imagen image models." }
+            )
+        )
     }
 
     private fun parseApiErrorMessage(raw: String, code: Int): String {

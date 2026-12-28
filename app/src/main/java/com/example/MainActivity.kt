@@ -32,6 +32,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.AttachmentStorage
 import com.example.ui.SolverViewModel
+import android.os.Build
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.core.content.FileProvider
+import com.example.ui.components.MandatoryUpdateDialog
 import com.example.ui.components.TutorialPopupDialog
 import com.example.ui.screens.AuthGateScreen
 import com.example.ui.screens.SolverScreen
@@ -42,6 +47,11 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     private val viewModel: SolverViewModel by viewModels()
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.onAppResumedForUpdates()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -162,6 +172,91 @@ class MainActivity : ComponentActivity() {
                     )
                 }.onFailure {
                     runCatching { mcpLogoDocFallbackLauncher.launch(arrayOf("image/*")) }
+                }
+            }
+
+            // Runtime POST_NOTIFICATIONS request (Android 13+) for persistent update reminders
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) {
+                    viewModel.onAppResumedForUpdates()
+                }
+            }
+            LaunchedEffect(Unit) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+
+            // Textbook Creator Image & Optional Emblem Pickers
+            var pendingTextbookImagePageIndex by remember { mutableIntStateOf(0) }
+            var pendingTextbookPickIsEmblem by remember { mutableStateOf(false) }
+
+            val textbookPhotoPickerLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.PickVisualMedia()
+            ) { uri ->
+                uri?.let {
+                    if (pendingTextbookPickIsEmblem) {
+                        viewModel.setTextbookEmblemUri(pendingTextbookImagePageIndex, it)
+                    } else {
+                        viewModel.setTextbookImageUri(pendingTextbookImagePageIndex, it)
+                    }
+                }
+            }
+
+            val textbookDocFallbackLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                uri?.let {
+                    if (pendingTextbookPickIsEmblem) {
+                        viewModel.setTextbookEmblemUri(pendingTextbookImagePageIndex, it)
+                    } else {
+                        viewModel.setTextbookImageUri(pendingTextbookImagePageIndex, it)
+                    }
+                }
+            }
+
+            fun launchTextbookPicker(pageIndex: Int, isEmblem: Boolean) {
+                pendingTextbookImagePageIndex = pageIndex
+                pendingTextbookPickIsEmblem = isEmblem
+                runCatching {
+                    textbookPhotoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                }.onFailure {
+                    runCatching { textbookDocFallbackLauncher.launch(arrayOf("image/*")) }
+                }
+            }
+
+            fun openPdfFile(path: String) {
+                runCatching {
+                    val file = File(path)
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/pdf")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Open PDF"))
+                }.onFailure {
+                    Toast.makeText(context, "No PDF viewer app found.", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            fun sharePdfFile(path: String) {
+                runCatching {
+                    val file = File(path)
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Share Textbook PDF"))
+                }.onFailure {
+                    Toast.makeText(context, "Could not share PDF.", Toast.LENGTH_SHORT).show()
                 }
             }
 
@@ -354,6 +449,11 @@ class MainActivity : ComponentActivity() {
                             onSignUp = { name, email, pwd, confirm, useOAuth, token ->
                                 viewModel.signUpLocalAccount(name, email, pwd, confirm, useOAuth, token)
                             },
+                            onContinueWithGoogle = { clientIdOverride ->
+                                viewModel.signInWithGoogleAccount(this@MainActivity, clientIdOverride)
+                            },
+                            googleWebClientId = uiState.googleWebClientId,
+                            onSaveGoogleWebClientId = viewModel::saveGoogleWebClientId,
                             onClearError = viewModel::clearAuthError
                         )
                         if (showPreAuthTutorial) {
@@ -452,9 +552,46 @@ class MainActivity : ComponentActivity() {
                             onEditUserMessage = viewModel::startEditingUserMessage,
                             onCancelEditMessage = viewModel::cancelEditingUserMessage,
                             onToggleSpeechMode = viewModel::toggleSpeechMode,
-                            onToggleSpeakMessage = viewModel::toggleSpeakMessage
+                            onToggleSpeakMessage = viewModel::toggleSpeakMessage,
+                            onContinueWithGoogle = { clientIdOverride ->
+                                viewModel.signInWithGoogleAccount(this@MainActivity, clientIdOverride)
+                            },
+                            onSaveGoogleWebClientId = viewModel::saveGoogleWebClientId,
+                            onCheckForUpdates = { viewModel.checkForAppUpdates(silent = false) },
+                            onOpenUpdateWebsite = viewModel::openUpdateWebsite,
+                            onUpdateTextbookMeta = viewModel::updateTextbookMeta,
+                            onGenerateTextbookAi = viewModel::generateTextbookPagesAi,
+                            onUpdateTextbookPage = viewModel::updateTextbookPage,
+                            onGenerateTextbookImageAi = viewModel::generateTextbookIllustrationAi,
+                            onApplyTextbookStyle = viewModel::applyTextbookIllustrationStyle,
+                            onPickTextbookImageForPage = { idx -> launchTextbookPicker(idx, isEmblem = false) },
+                            onPickTextbookEmblemForPage = { idx -> launchTextbookPicker(idx, isEmblem = true) },
+                            onAddTextbookPage = viewModel::addTextbookPage,
+                            onDuplicateTextbookPage = viewModel::duplicateTextbookPage,
+                            onMoveTextbookPage = viewModel::moveTextbookPage,
+                            onDeleteTextbookPage = viewModel::deleteTextbookPage,
+                            onExportTextbookPdf = viewModel::exportTextbookPdf,
+                            onShareTextbookPdf = ::sharePdfFile,
+                            onOpenTextbookPdf = ::openPdfFile
                         )
                     }
+                }
+
+                // Mandatory Online Update Overlay — non-dismissible until app is updated
+                val mandatoryUpdate = uiState.pendingMandatoryUpdate
+                if (mandatoryUpdate != null) {
+                    MandatoryUpdateDialog(
+                        updateInfo = mandatoryUpdate,
+                        isKhmer = uiState.languageCode.equals("km", ignoreCase = true),
+                        isDownloading = uiState.isDownloadingUpdate,
+                        downloadProgress = uiState.updateDownloadProgress,
+                        statusMessage = uiState.updateStatusMessage,
+                        errorMessage = uiState.updateErrorMessage,
+                        hasDownloadedApkReady = !uiState.downloadedUpdateApkPath.isNullOrBlank() &&
+                            File(uiState.downloadedUpdateApkPath!!).exists(),
+                        onDownloadAndInstall = viewModel::downloadAndInstallPendingUpdate,
+                        onOpenWebsite = viewModel::openUpdateWebsite
+                    )
                 }
             }
         }
